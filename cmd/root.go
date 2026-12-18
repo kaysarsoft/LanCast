@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"screenshare/internal/conf"
+	"screenshare/internal/platform"
 )
 
 var rootCmd = &cobra.Command{
@@ -22,6 +23,8 @@ var rootCmd = &cobra.Command{
 
 // Execute 执行根命令。
 func Execute() {
+	// Windows 控制台关闭快速编辑，避免点击控制台窗口导致日志写入阻塞、后台请求无响应
+	platform.DisableConsoleQuickEdit()
 	if err := rootCmd.Execute(); err != nil {
 		os.Exit(1)
 	}

@@ -74,6 +74,7 @@ func Run(opts conf.CLIOptions) error {
 		Addr:              cfg.Listen,
 		Handler:           router,
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 	ln, err := net.Listen("tcp", cfg.Listen)
 	if err != nil {

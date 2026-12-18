@@ -1,6 +1,7 @@
 package capture
 
 import (
+	"bytes"
 	"math"
 	"sync"
 	"time"
@@ -114,6 +115,12 @@ func (h *Hub) Publish(jpg []byte, encodeDur time.Duration, sw, sh, ow, oh int) {
 	h.mu.Lock()
 	if h.sharingState != StateRunning {
 		// 抓屏过程中被暂停/停止：丢弃在途帧，确保暂停/停止后不再发布新画面
+		h.mu.Unlock()
+		return
+	}
+	if len(h.jpeg) > 0 && bytes.Equal(h.jpeg, jpg) {
+		// 与上一帧编码结果完全相同：不重复发布，避免观看端收到重复帧（仅刷新抓屏存活时间）
+		h.aliveTs = now
 		h.mu.Unlock()
 		return
 	}

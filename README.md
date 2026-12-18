@@ -53,7 +53,11 @@ screen-share-go/
 │   │   ├── session.go            后台会话（sessions 表，重启不掉登录）
 │   │   └── log.go                操作日志（logs 表，保留最近 300 条）
 │   ├── capture/
-│   │   ├── capture.go            cgo 调 X11：整屏/指定窗口抓取、窗口枚举（_NET_CLIENT_LIST）、XFixes 指针
+│   │   ├── capture_x11.go        Linux cgo 调 X11：整屏/指定窗口抓取、窗口枚举（_NET_CLIENT_LIST）、XFixes 指针
+│   │   ├── capture_linux.go      Linux 无 cgo 降级占位实现
+│   │   ├── capture_windows.go    Windows 纯 Go GDI 抓屏：BitBlt / PrintWindow / EnumWindows / DrawIconEx
+│   │   ├── capture_stub.go       其它平台占位实现
+│   │   ├── cursor.go             公共类型 Cursor / WindowInfo / ParseWindowID（无构建标签）
 │   │   ├── render.go             双线性缩放、指针叠加、JPEG 编码
 │   │   └── hub.go                帧分发中心（一帧广播给所有观看端）
 │   ├── audio/
@@ -90,12 +94,14 @@ bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动�
 
 抓屏层按操作系统用构建标签拆分（`internal/capture/`），数据库统一为纯 Go SQLite 驱动，便于各平台独立编译与打包：
 
-- `capture_linux.go`（`linux && cgo`）：X11/XWayland 抓屏、XFixes 指针、`_NET_CLIENT_LIST` 窗口枚举；需要 gcc 与 `libx11-dev`（`CGO_ENABLED=1`）
-- `capture_windows.go`（`windows`）：纯 Go syscall 调用 GDI32/User32，**不需要 cgo / C 编译器**；整屏 `BitBlt`、指定窗口 `PrintWindow`、窗口枚举 `EnumWindows`，鼠标指针用 `DrawIconEx` 直接画进画面
-- `capture_stub.go`：其它平台可编译通过，启动时提示抓屏不可用
+- `capture_x11.go`（`linux && cgo`）：X11/XWayland 抓屏、XFixes 指针、`_NET_CLIENT_LIST` 窗口枚举；需要 gcc 与 `libx11-dev`（`CGO_ENABLED=1`）
+- `capture_linux.go`（`linux && !cgo`）：Linux 未启用 cgo 时的降级占位实现（可编译、能启动服务，抓屏返回不可用）
+- `capture_windows.go`（`windows`）：纯 Go syscall 调用 GDI32/User32，**不需要 cgo / C 编译器**；整屏 `BitBlt`、指定窗口 `PrintWindow`、窗口枚举 `EnumWindows`，鼠标指针用 `DrawIconEx` 直接画进画面（读取 DIB 前调用 `GdiFlush` 避免读到上一帧/重复帧）
+- `capture_stub.go`（`!windows && !linux`）：其它平台可编译通过，启动时提示抓屏不可用
+- `cursor.go`（无构建标签）：`Cursor` / `WindowInfo` / `ParseWindowID` 公共定义，所有平台与 CGO 组合都能引用，Linux 无 CGO 也不会出现 `undefined: Cursor`
 - SQLite 改为纯 Go 驱动 `github.com/glebarez/sqlite`（底层 `modernc.org/sqlite`），不再依赖 `mattn/go-sqlite3` 的 cgo
 
-Windows 编译（cmd / Git Bash 均可）：
+### 本地编译 Windows
 
 ```bat
 build.bat                      :: 输出 screen-share-server.exe（默认 windows/amd64）
@@ -107,14 +113,28 @@ build.bat windows arm64        :: 交叉编译 Windows ARM64
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o screen-share-server.exe .
 ```
 
-Windows 运行：`screen-share-server.exe --port 5678`（首次启动自动创建 `screen-share.db`，默认账号 `admin` / 默认密码同 Linux 版）。
+Windows 运行：`screen-share-server.exe --port 5678`（首次启动自动创建 `screen-share.db`，默认账号 `admin` / 默认密码同 Linux 版）；也可双击 `start.bat` 一键启动并打开观看页。
+
+### 本地 / CI 交叉编译 Linux（X11+CGO，兼容银河麒麟 V10 SP1）
+
+银河麒麟 V10 SP1 为 glibc 2.28，因此 Linux 产物使用 zig cc 以 `glibc 2.28` 为目标交叉编译（自动下载 Debian buster 的 X11 头文件与 libX11，并校验 ELF 的 GLIBC 符号版本不超过 2.28）：
+
+```bash
+ZIG=/path/to/zig bash scripts/build-linux-x11.sh amd64   # 输出 dist/screen-share-server-linux-amd64
+ZIG=/path/to/zig bash scripts/build-linux-x11.sh arm64   # 输出 dist/screen-share-server-linux-arm64
+```
+
+麒麟本机已装 gcc 与 `libx11-dev` 时，仍可直接 `bash build.sh` 本地编译（`CGO_ENABLED=1`）。
+
+GitHub Actions（`.github/workflows/go.yml`）在 push / PR / 手动触发时自动构建 **Windows amd64、Windows arm64、Linux amd64、Linux arm64** 四个安装包并上传为 Artifacts（zip / tar.gz）。工作流只有 `contents: read` 权限，**不创建 Release、不把安装包挂到 Release**；需在银河麒麟 ARM 真机实测通过后才由维护者手动发布。
 
 | 平台 | 抓屏 | 鼠标指针 | 指定窗口 | 声音共享 |
 | --- | --- | --- | --- | --- |
-| Linux（X11/XWayland） | cgo + X11 `XGetImage` | XFixes 像素叠加 | `_NET_CLIENT_LIST` + `XGetImage` | PulseAudio monitor + ffmpeg |
-| Windows | GDI `BitBlt` | `DrawIconEx` 画入画面 | `PrintWindow` + `EnumWindows` | 暂未适配（后台显示声音不可用，画面共享不受影响） |
+| Linux（X11/XWayland，CGO） | cgo + X11 `XGetImage` | XFixes 像素叠加 | `_NET_CLIENT_LIST` + `XGetImage` | PulseAudio monitor + ffmpeg |
+| Linux（无 CGO 降级） | 占位（不可抓屏） | 无 | 无 | 同左 |
+| Windows | GDI `BitBlt` | `DrawIconEx` 画入画面 | `PrintWindow` + `EnumWindows` | 暂未适配（缺少 ffmpeg 只代表声音不可用，后台显示「不可用」，画面共享不受影响） |
 
-> Windows 构建产物在 Git Bash 下没有 `start.sh`/`stop.sh`，直接运行 exe 即可；Linux 仍使用 `bash build.sh` / `bash start.sh`。
+> Windows 构建产物在 Git Bash 下没有 `start.sh`/`stop.sh`，直接运行 exe 或 `start.bat` 即可；Linux 使用 `bash start.sh` / `bash stop.sh`。
 
 ## 数据库（SQLite + GORM）
 
@@ -262,7 +282,7 @@ curl -s http://127.0.0.1:5678/api/v1/info
 | 改登录逻辑、新增后台接口                    | `internal/server/handles/`；路由在 `internal/server/router.go`        |
 | 改鉴权（访问码 / 后台会话）                 | `internal/server/middlewares/access.go`、`admin.go`                |
 | 改启动流程 / 横幅                      | `internal/bootstrap/bootstrap.go`、`cmd/server.go`                 |
-| 改抓屏方式、多显示器、区域裁剪                 | `internal/capture/capture.go`（C 部分在顶部）                            |
+| 改抓屏方式、多显示器、区域裁剪                 | `internal/capture/capture_x11.go`（Linux，C 部分在顶部）、`capture_windows.go`（Windows） |
 | 改缩放算法、指针样式、JPEG 参数              | `internal/capture/render.go`                                      |
 | 改抓屏循环、帧率节拍、空闲策略                 | `internal/bootstrap/capture.go`                                   |
 | 改广播 / 多客户端逻辑                    | `internal/capture/hub.go`                                         |

@@ -192,8 +192,10 @@
   function connect() {
     clearTimeout(retryTimer);
     if (paused) return;
-    if (serverOverlay()) { stopAudio(); updateAudioBtn(); return; } // 暂停/停止期间不连接视频流和声音
+    if (serverOverlay()) { img.removeAttribute("src"); stopAudio(); updateAudioBtn(); return; } // 暂停/停止期间不连接视频流和声音
     setOverlay(true, firstFrame ? "正在连接…" : "正在重新连接…", "正在等待本机画面", true);
+    // 重连前先释放旧的 MJPEG 连接，避免多条流并存造成重复画面或占满浏览器同源连接数（后台页面失去响应）
+    img.removeAttribute("src");
     img.src = streamUrl();
     startAudio();
   }
@@ -204,6 +206,7 @@
     setOverlay(false);
   });
   img.addEventListener("error", function () {
+    if (!img.getAttribute("src")) return; // 主动释放/切换视频源时产生的事件，忽略
     if (paused) return;
     if (serverOverlay()) return; // 暂停/停止引起的流断开不显示“连接中断”
     dot.className = "dot bad";

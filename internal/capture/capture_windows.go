@@ -45,6 +45,7 @@ var (
 	procBitBlt             = gdi32.NewProc("BitBlt")
 	procDeleteObject       = gdi32.NewProc("DeleteObject")
 	procDeleteDC           = gdi32.NewProc("DeleteDC")
+	procGdiFlush           = gdi32.NewProc("GdiFlush")
 )
 
 const (
@@ -220,6 +221,8 @@ func (c *Capture) Grab() (data []byte, bpl int, ok bool) {
 	if conf.Get().Cursor {
 		drawCursor(s.hdc)
 	}
+	// GDI 绘图可能被批处理：读取 DIB 内存前必须 GdiFlush，否则会读到上一帧/半更新帧（画面重复或滞后）
+	procGdiFlush.Call()
 	n := c.W * 4 * c.H
 	if cap(c.buf) < n {
 		c.buf = make([]byte, n)
@@ -260,6 +263,8 @@ func (c *Capture) GrabWindow(id uint64) (data []byte, bpl, w, h, wx, wy int, ok 
 			return nil, 0, 0, 0, 0, 0, false
 		}
 	}
+	// PrintWindow 同样可能被 GDI 批处理，拷贝像素前刷新
+	procGdiFlush.Call()
 	n := w * 4 * h
 	if cap(c.buf) < n {
 		c.buf = make([]byte, n)

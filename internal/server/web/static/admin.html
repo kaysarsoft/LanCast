@@ -403,11 +403,27 @@
     toastTimer = setTimeout(function () { t.className = "toast"; }, 2600);
   }
 
+  // 统一请求封装：带超时与异常兜底，避免网络抖动/服务繁忙时页面按钮一直转圈或失去响应
+  var API_TIMEOUT_MS = 8000;
   async function api(path, opts) {
-    var r = await fetch(path, Object.assign({ cache: "no-store", credentials: "same-origin" }, opts || {}));
-    var body = null;
-    try { body = await r.json(); } catch (e) {}
-    return { status: r.status, ok: r.ok, body: body };
+    var o = Object.assign({ cache: "no-store", credentials: "same-origin" }, opts || {});
+    var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+    var timer = null;
+    if (ctrl && !o.signal) {
+      o.signal = ctrl.signal;
+      timer = setTimeout(function () { ctrl.abort(); }, API_TIMEOUT_MS);
+    }
+    try {
+      var r = await fetch(path, o);
+      var body = null;
+      try { body = await r.json(); } catch (e) {}
+      return { status: r.status, ok: r.ok, body: body };
+    } catch (e) {
+      var msg = (e && e.name === "AbortError") ? "请求超时，请稍后重试" : "网络异常，请检查服务是否仍在运行";
+      return { status: 0, ok: false, body: { error: msg } };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   function showLogin(msg) {
@@ -441,13 +457,17 @@
     btn.disabled = true;
     btn.textContent = "登录中…";
     $("lg-msg").textContent = "";
-    var r = await api("/api/admin/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username: $("lg-user").value.trim(), password: $("lg-pass").value })
-    });
-    btn.disabled = false;
-    btn.textContent = "登录";
+    var r;
+    try {
+      r = await api("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: $("lg-user").value.trim(), password: $("lg-pass").value })
+      });
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "登录";
+    }
     if (!r.ok || !r.body || !r.body.ok) {
       $("lg-msg").textContent = (r.body && r.body.error) || "登录失败，请稍后再试";
       $("lg-pass").select();
@@ -617,44 +637,46 @@
     var btn = $("btn-save");
     btn.disabled = true;
     setMsg("保存中…", false);
-    var srcMode = $("f-source-mode").value;
-    var winId = $("f-window-id").value;
-    if (srcMode === "window" && !winId) {
+    try {
+      var srcMode = $("f-source-mode").value;
+      var winId = $("f-window-id").value;
+      if (srcMode === "window" && !winId) {
+        setMsg("请选择要投屏的程序窗口（可点「刷新列表」重新扫描）", true);
+        return;
+      }
+      var body = {
+        fps: parseInt($("f-fps").value, 10) || 12,
+        width: parseInt($("f-width").value, 10) || 0,
+        quality: parseInt($("f-quality").value, 10) || 75,
+        cursor: !!$("f-cursor").checked,
+        audio: !!$("f-audio").checked,
+        access_code_enabled: !!$("f-auth").checked,
+        access_code: $("f-token").value.trim(),
+        source_mode: srcMode,
+        window_id: winId
+      };
+      var r = await api("/api/admin/config", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      if (r.status === 401) { showLogin("登录已过期，请重新登录"); return; }
+      if (!r.ok || !r.body || r.body.error) {
+        setMsg("保存失败：" + ((r.body && r.body.error) || ("HTTP " + r.status)), true);
+        return;
+      }
+      fillConfig(r.body);
+      var okText = "已保存并应用：" + r.body.out_width + "×" + r.body.out_height + " @ ≤" + r.body.fps + "fps，画质 " + r.body.quality +
+        "，" + (r.body.source_mode === "window" ? "投屏窗口 " + r.body.window_id : "整屏共享") +
+        "，声音共享" + (r.body.audio ? "已开启" : "已关闭") +
+        "，访问码" + (r.body.access_code_enabled ? "已开启（" + r.body.access_code + "）" : "已关闭");
+      setMsg(okText, false);
+      toast("设置已保存并生效", "ok");
+      loadStats();
+      loadLogs();
+    } finally {
       btn.disabled = false;
-      setMsg("请选择要投屏的程序窗口（可点「刷新列表」重新扫描）", true);
-      return;
     }
-    var body = {
-      fps: parseInt($("f-fps").value, 10) || 12,
-      width: parseInt($("f-width").value, 10) || 0,
-      quality: parseInt($("f-quality").value, 10) || 75,
-      cursor: !!$("f-cursor").checked,
-      audio: !!$("f-audio").checked,
-      access_code_enabled: !!$("f-auth").checked,
-      access_code: $("f-token").value.trim(),
-      source_mode: srcMode,
-      window_id: winId
-    };
-    var r = await api("/api/admin/config", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
-    btn.disabled = false;
-    if (r.status === 401) { showLogin("登录已过期，请重新登录"); return; }
-    if (!r.ok || !r.body || r.body.error) {
-      setMsg("保存失败：" + ((r.body && r.body.error) || ("HTTP " + r.status)), true);
-      return;
-    }
-    fillConfig(r.body);
-    var okText = "已保存并应用：" + r.body.out_width + "×" + r.body.out_height + " @ ≤" + r.body.fps + "fps，画质 " + r.body.quality +
-      "，" + (r.body.source_mode === "window" ? "投屏窗口 " + r.body.window_id : "整屏共享") +
-      "，声音共享" + (r.body.audio ? "已开启" : "已关闭") +
-      "，访问码" + (r.body.access_code_enabled ? "已开启（" + r.body.access_code + "）" : "已关闭");
-    setMsg(okText, false);
-    toast("设置已保存并生效", "ok");
-    loadStats();
-    loadLogs();
   };
 
   // ---------------- 共享控制（开始 / 暂停 / 停止） ----------------
@@ -682,21 +704,23 @@
     msg.textContent = "处理中…";
     var btns = [$("btn-share-start"), $("btn-share-pause"), $("btn-share-stop")];
     btns.forEach(function (b) { b.disabled = true; });
-    var r = await api("/api/admin/sharing/" + action, { method: "POST" });
-    if (r.status === 401) { showLogin("登录已过期，请重新登录"); return; }
-    if (!r.ok || !r.body || !r.body.ok) {
-      btns.forEach(function (b) { b.disabled = false; });
+    try {
+      var r = await api("/api/admin/sharing/" + action, { method: "POST" });
+      if (r.status === 401) { showLogin("登录已过期，请重新登录"); return; }
+      if (!r.ok || !r.body || !r.body.ok) {
+        msg.className = "msg err";
+        msg.textContent = "操作失败：" + ((r.body && r.body.error) || ("HTTP " + r.status));
+        return;
+      }
+      updateSharingUI(r.body.sharing_state);
+      msg.className = "msg ok";
+      msg.textContent = "已" + label;
+      toast("已" + label, "ok");
+      loadStats();
+      loadLogs();
+    } finally {
       updateSharingUI(state.sharing);
-      msg.className = "msg err";
-      msg.textContent = "操作失败：" + ((r.body && r.body.error) || ("HTTP " + r.status));
-      return;
     }
-    updateSharingUI(r.body.sharing_state);
-    msg.className = "msg ok";
-    msg.textContent = "已" + label;
-    toast("已" + label, "ok");
-    loadStats();
-    loadLogs();
   }
 
   $("btn-share-start").onclick = function () { sharingAction("start", "开始共享"); };
@@ -707,26 +731,33 @@
   };
 
   // ---------------- 运行状态 ----------------
+  var statsBusy = false;
   async function loadStats() {
-    var r = await api("/api/admin/stats");
-    if (!r.ok || !r.body) return;
-    var s = r.body;
-    updateSharingUI(s.sharing_state || "running");
-    if (s.version) $("ver").textContent = s.version;
-    $("st-size").textContent = s.width + "×" + s.height;
-    $("st-fps").textContent = (s.fps || 0).toFixed(1) + " fps（上限 " + s.target_fps + "）";
-    $("st-clients").textContent = s.clients + " 人";
-    $("st-enc").textContent = (s.encode_ms || 0).toFixed(1) + " ms/帧";
-    var audioEl = $("st-audio");
-    audioEl.title = s.audio_error || "";
-    if (!s.audio) {
-      audioEl.textContent = "已关闭";
-    } else if (s.audio_available === false) {
-      audioEl.textContent = "不可用";
-    } else if (s.audio_active) {
-      audioEl.textContent = "共享中";
-    } else {
-      audioEl.textContent = "已开启（无人收听）";
+    if (statsBusy) return;
+    statsBusy = true;
+    try {
+      var r = await api("/api/admin/stats");
+      if (!r.ok || !r.body) return;
+      var s = r.body;
+      updateSharingUI(s.sharing_state || "running");
+      if (s.version) $("ver").textContent = s.version;
+      $("st-size").textContent = s.width + "×" + s.height;
+      $("st-fps").textContent = (s.fps || 0).toFixed(1) + " fps（上限 " + s.target_fps + "）";
+      $("st-clients").textContent = s.clients + " 人";
+      $("st-enc").textContent = (s.encode_ms || 0).toFixed(1) + " ms/帧";
+      var audioEl = $("st-audio");
+      audioEl.title = s.audio_error || "";
+      if (!s.audio) {
+        audioEl.textContent = "已关闭";
+      } else if (s.audio_available === false) {
+        audioEl.textContent = "不可用";
+      } else if (s.audio_active) {
+        audioEl.textContent = "共享中";
+      } else {
+        audioEl.textContent = "已开启（无人收听）";
+      }
+    } finally {
+      statsBusy = false;
     }
   }
   var statTimer = null;
@@ -751,32 +782,39 @@
     return "";
   }
 
+  var logsBusy = false;
   async function loadLogs() {
-    var r = await api("/api/admin/logs");
-    var ul = $("log-list");
-    if (!r.ok || !Array.isArray(r.body)) return;
-    ul.innerHTML = "";
-    if (!r.body.length) {
-      var li0 = document.createElement("li");
-      li0.className = "empty";
-      li0.textContent = "暂无记录";
-      ul.appendChild(li0);
-      return;
+    if (logsBusy) return;
+    logsBusy = true;
+    try {
+      var r = await api("/api/admin/logs");
+      var ul = $("log-list");
+      if (!r.ok || !Array.isArray(r.body)) return;
+      ul.innerHTML = "";
+      if (!r.body.length) {
+        var li0 = document.createElement("li");
+        li0.className = "empty";
+        li0.textContent = "暂无记录";
+        ul.appendChild(li0);
+        return;
+      }
+      r.body.forEach(function (e) {
+        var li = document.createElement("li");
+        var t = document.createElement("span");
+        t.className = "lt";
+        t.textContent = (e.time || "").slice(5);
+        var a = document.createElement("span");
+        a.className = "la" + logActionClass(e.action);
+        a.textContent = e.action || "";
+        var d = document.createElement("span");
+        d.className = "ld";
+        d.textContent = e.detail || "";
+        li.appendChild(t); li.appendChild(a); li.appendChild(d);
+        ul.appendChild(li);
+      });
+    } finally {
+      logsBusy = false;
     }
-    r.body.forEach(function (e) {
-      var li = document.createElement("li");
-      var t = document.createElement("span");
-      t.className = "lt";
-      t.textContent = (e.time || "").slice(5);
-      var a = document.createElement("span");
-      a.className = "la" + logActionClass(e.action);
-      a.textContent = e.action || "";
-      var d = document.createElement("span");
-      d.className = "ld";
-      d.textContent = e.detail || "";
-      li.appendChild(t); li.appendChild(a); li.appendChild(d);
-      ul.appendChild(li);
-    });
   }
 
   // ---------------- 修改密码 ----------------
@@ -790,13 +828,17 @@
     var btn = $("btn-pass");
     btn.disabled = true;
     btn.textContent = "提交中…";
-    var r = await api("/api/admin/password", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ old_password: o, new_password: n })
-    });
-    btn.disabled = false;
-    btn.textContent = "修改密码";
+    var r;
+    try {
+      r = await api("/api/admin/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ old_password: o, new_password: n })
+      });
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "修改密码";
+    }
     if (r.status === 401) { showLogin("登录已过期，请重新登录"); return; }
     if (!r.ok || !r.body || !r.body.ok) {
       msg.className = "msg err";
@@ -814,13 +856,17 @@
 
   // ---------------- 启动 ----------------
   (async function init() {
-    var r = await api("/api/admin/session");
-    if (r.ok && r.body && r.body.logged_in) {
-      showApp(r.body.username || "admin");
-      await loadConfig();
-      pollStats();
-    } else {
-      showLogin("");
+    try {
+      var r = await api("/api/admin/session");
+      if (r.ok && r.body && r.body.logged_in) {
+        showApp(r.body.username || "admin");
+        await loadConfig();
+        pollStats();
+      } else {
+        showLogin(r.status === 0 ? ((r.body && r.body.error) || "无法连接服务，请检查服务是否运行") : "");
+      }
+    } catch (e) {
+      showLogin("后台初始化失败，请刷新重试");
     }
   })();
 })();
