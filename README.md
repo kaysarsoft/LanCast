@@ -86,6 +86,36 @@ bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动�
 
 观看页操作：按 `F` 全屏、`空格` 暂停、`M` 切换 1:1、`A` 开关声音（工具栏「声音」按钮会显示当前是否共享声音/已静音/已关闭）。停止共享：执行 `bash stop.sh`。
 
+## 多端构建（Windows / Linux）
+
+抓屏层按操作系统用构建标签拆分（`internal/capture/`），数据库统一为纯 Go SQLite 驱动，便于各平台独立编译与打包：
+
+- `capture_linux.go`（`linux && cgo`）：X11/XWayland 抓屏、XFixes 指针、`_NET_CLIENT_LIST` 窗口枚举；需要 gcc 与 `libx11-dev`（`CGO_ENABLED=1`）
+- `capture_windows.go`（`windows`）：纯 Go syscall 调用 GDI32/User32，**不需要 cgo / C 编译器**；整屏 `BitBlt`、指定窗口 `PrintWindow`、窗口枚举 `EnumWindows`，鼠标指针用 `DrawIconEx` 直接画进画面
+- `capture_stub.go`：其它平台可编译通过，启动时提示抓屏不可用
+- SQLite 改为纯 Go 驱动 `github.com/glebarez/sqlite`（底层 `modernc.org/sqlite`），不再依赖 `mattn/go-sqlite3` 的 cgo
+
+Windows 编译（cmd / Git Bash 均可）：
+
+```bat
+build.bat                      :: 输出 screen-share-server.exe（默认 windows/amd64）
+build.bat windows arm64        :: 交叉编译 Windows ARM64
+```
+
+```bash
+# 或直接使用 go
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o screen-share-server.exe .
+```
+
+Windows 运行：`screen-share-server.exe --port 5678`（首次启动自动创建 `screen-share.db`，默认账号 `admin` / 默认密码同 Linux 版）。
+
+| 平台 | 抓屏 | 鼠标指针 | 指定窗口 | 声音共享 |
+| --- | --- | --- | --- | --- |
+| Linux（X11/XWayland） | cgo + X11 `XGetImage` | XFixes 像素叠加 | `_NET_CLIENT_LIST` + `XGetImage` | PulseAudio monitor + ffmpeg |
+| Windows | GDI `BitBlt` | `DrawIconEx` 画入画面 | `PrintWindow` + `EnumWindows` | 暂未适配（后台显示声音不可用，画面共享不受影响） |
+
+> Windows 构建产物在 Git Bash 下没有 `start.sh`/`stop.sh`，直接运行 exe 即可；Linux 仍使用 `bash build.sh` / `bash start.sh`。
+
 ## 数据库（SQLite + GORM）
 
 数据库文件默认 `screen-share-go/screen-share.db`（`--db` 可改），WAL 模式，GORM 自动建表/迁移（兼容旧版库表结构）。

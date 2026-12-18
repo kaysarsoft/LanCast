@@ -13,3 +13,7 @@ server.pid
 *.tmp
 .DS_Store
 .workbuddy/
+
+# Windows 编译产物
+/screen-share-server.exe
+/screen-share-server-*.exe

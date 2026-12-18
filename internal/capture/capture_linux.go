@@ -1,3 +1,5 @@
+//go:build linux && cgo
+
 package capture
 
 /*
@@ -319,19 +321,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"strconv"
-	"strings"
 	"unsafe"
 )
-
-// Cursor 表示某一时刻的鼠标指针（RGBA 像素 + 位置）。
-type Cursor struct {
-	X, Y       int // 指针热点在屏幕上的坐标
-	W, H       int // 指针图像尺寸
-	HotX, HotY int // 热点在图像内的偏移
-	Serial     uint64
-	RGBA       []byte
-}
 
 // Capture 封装一个 X11 显示连接，非线程安全，只在抓屏协程里使用。
 type Capture struct {
@@ -398,31 +389,6 @@ func (c *Capture) GrabWindow(id uint64) (data []byte, bpl, w, h, wx, wy int, ok 
 	copy(c.buf, unsafe.Slice((*byte)(unsafe.Pointer(out)), int(n)))
 	C.free(unsafe.Pointer(out))
 	return c.buf, int(b), int(sw), int(sh), int(x), int(y), true
-}
-
-// WindowInfo 描述一个可选的投屏窗口（JSON 给后台选择用）。
-type WindowInfo struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	Class  string `json:"class,omitempty"`
-	PID    uint64 `json:"pid,omitempty"`
-	X      int    `json:"x"`
-	Y      int    `json:"y"`
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
-}
-
-// ParseWindowID 解析配置里的窗口 ID（支持 "0x..." 十六进制和十进制）。
-func ParseWindowID(s string) (uint64, bool) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return 0, false
-	}
-	v, err := strconv.ParseUint(s, 0, 64)
-	if err != nil || v == 0 {
-		return 0, false
-	}
-	return v, true
 }
 
 // ListWindows 枚举当前可投屏的顶层窗口。

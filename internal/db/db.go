@@ -1,11 +1,14 @@
 package db
 
-// SQLite 数据库初始化（GORM + mattn/go-sqlite3）。
+// SQLite 数据库初始化（GORM + 纯 Go 驱动 github.com/glebarez/sqlite，底层 modernc.org/sqlite）。
+// 纯 Go 实现不依赖 cgo / C 编译器，便于在 Windows、Linux 等各端直接交叉编译与打包。
 
 import (
 	"fmt"
+	"path/filepath"
+	"strings"
 
-	"gorm.io/driver/sqlite"
+	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
@@ -15,10 +18,20 @@ import (
 // DB 是全局 GORM 句柄。
 var DB *gorm.DB
 
+// sqliteDSN 生成 DSN：统一使用正斜杠路径（兼容 Windows 盘符路径），
+// 并通过 _pragma 设置忙等超时、WAL 日志模式与外键约束。
+func sqliteDSN(path string) string {
+	p := filepath.ToSlash(path)
+	sep := "?"
+	if strings.Contains(p, "?") {
+		sep = "&"
+	}
+	return p + sep + "_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)"
+}
+
 // Init 打开（不存在则创建）SQLite 数据库，设置 WAL 并自动建表/迁移。
 func Init(path string) error {
-	dsn := "file:" + path + "?_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=on"
-	gdb, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
+	gdb, err := gorm.Open(sqlite.Open(sqliteDSN(path)), &gorm.Config{
 		Logger:                                   logger.Default.LogMode(logger.Silent),
 		DisableForeignKeyConstraintWhenMigrating: true,
 	})
