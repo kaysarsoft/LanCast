@@ -76,6 +76,7 @@ LanCast/
 │       ├── handles/              base/index/stats/stream/audio/auth/config/admin/sources/sharing/update 接口实现
 │       └── web/                  embed.go + static/index.html + static/admin.html
 ├── pkg/utils/net.go              局域网 IP 探测等通用工具
+├── install.sh                     Linux 一键安装 / 更新 / 卸载管理脚本（systemd，默认 GitHub 加速代理下载）
 ├── scripts/build-linux-x11.sh    Linux X11+CGO 交叉编译脚本（zig cc，glibc 2.28）
 ├── .github/workflows/go.yml      GitHub Actions：Windows/Linux × amd64/arm64 四端打包（仅 Artifacts，不发布 Release）
 ├── build.sh / start.sh / stop.sh                     Linux 编译与启停
@@ -133,6 +134,35 @@ LanCast/
 > - Windows 端**暂不支持共享本机声音**（后台「是否共享本机声音」显示不可用），不影响画面共享。
 
 ### 3. Linux 安装（银河麒麟 V10 SP1 / Ubuntu / Debian 等）
+
+#### 3.0 一键安装脚本（推荐，systemd + root）
+
+脚本会自动识别架构（x86_64 → amd64，aarch64 → arm64），从 GitHub Release 下载对应安装包（默认走 GitHub 加速代理 `https://v4.gh-proxy.org/`，失败自动回退 GitHub 直连与 Gitee 版本列表），校验 SHA256，解压安装到 `/opt/lancast`，写入并启动 systemd 服务 `lancast`，同时生成管理命令 `lancast`：
+
+```bash
+curl -fsSL "https://v4.gh-proxy.org/https://raw.githubusercontent.com/kaysarsoft/LanCast/master/install.sh" -o install.sh && sudo bash install.sh
+```
+
+国内访问 GitHub 慢也可以用 Gitee 源码：
+
+```bash
+curl -fsSL "https://gitee.com/kaysarsoft/LanCast/raw/master/install.sh" -o install.sh && sudo bash install.sh
+```
+
+执行后按提示选择下载源即可完成安装；安装完成会显示观看地址、后台地址、默认账号密码与数据文件位置。常用管理命令：
+
+```bash
+sudo lancast                  # 打开交互菜单（安装/更新/卸载/启动/停止/重启/状态/重置后台密码）
+sudo bash install.sh install  # 直接安装（默认 /opt/lancast；可加路径如 sudo bash install.sh install /data）
+sudo bash install.sh update   # 更新（保留 lancast.db）
+sudo bash install.sh uninstall # 卸载（会删除 lancast.db）
+sudo bash install.sh status   # 查看运行状态
+```
+
+> - 脚本默认以 `sudo` 时的用户（`SUDO_USER`）或检测到的桌面会话用户运行服务，以便抓取 X11 屏幕；如未识别正确，可指定 `LANCAST_USER=<桌面用户名> sudo -E bash install.sh install`；显示/端口可用 `LANCAST_DISPLAY=:0`、`LANCAST_PORT=5678` 覆盖。
+> - 需要系统使用 systemd，并已登录 X11 图形桌面；防火墙仍需放行 TCP 5678（见下方手动安装第 4 步）。
+
+#### 3.1 手动安装（不使用脚本）
 
 **系统要求**：x86_64 或 aarch64（ARM64），glibc ≥ 2.28，当前登录的是 **X11 图形桌面**（银河麒麟 V10 SP1 默认即为 X11；纯 Wayland 会话可能无法抓取完整屏幕，请在登录界面切换为 X11/Xorg 会话），并能访问本机 X 显示（`DISPLAY=:0`）。仅通过 SSH 登录、没有图形会话时无法抓屏。
 
