@@ -7,14 +7,14 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"screenshare/internal/conf"
-	"screenshare/internal/platform"
+	"lancast/internal/conf"
+	"lancast/internal/platform"
 )
 
 var rootCmd = &cobra.Command{
-	Use:     "screen-share-server",
-	Short:   "局域网屏幕共享服务（Go 版，多端模式）",
-	Long:    "把本机屏幕通过 HTTP MJPEG 共享给同一局域网内的 Windows / 手机 / 平板等浏览器，\n后台可管理访问码、清晰度、帧率、指针，数据保存在 SQLite。",
+	Use:     "lancast-server",
+	Short:   "LanCast 局域网屏幕共享服务（Go 版，多端模式）",
+	Long:    "LanCast 把本机屏幕通过 HTTP MJPEG 共享给同一局域网内的 Windows / 手机 / 平板等浏览器，\n后台可管理访问码、清晰度、帧率、指针，数据保存在 SQLite。",
 	Version: conf.Version,
 	// 运行出错时只打印错误本身，不刷一大段 usage
 	SilenceUsage: true,

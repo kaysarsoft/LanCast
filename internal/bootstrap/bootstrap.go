@@ -18,13 +18,14 @@ import (
 	"syscall"
 	"time"
 
-	"screenshare/internal/audio"
-	"screenshare/internal/capture"
-	"screenshare/internal/conf"
-	"screenshare/internal/db"
-	"screenshare/internal/op"
-	"screenshare/internal/server"
-	"screenshare/pkg/utils"
+	"lancast/internal/audio"
+	"lancast/internal/capture"
+	"lancast/internal/conf"
+	"lancast/internal/db"
+	"lancast/internal/op"
+	"lancast/internal/server"
+	"lancast/internal/update"
+	"lancast/pkg/utils"
 )
 
 // Run 启动整个服务，直到收到 SIGINT/SIGTERM。
@@ -48,6 +49,8 @@ func Run(opts conf.CLIOptions) error {
 		cfg.Normalize()
 	}
 	conf.SetRuntime(cfg, opts.DBPath)
+	// 启动后台检查最新版本（并行查询 Gitee / GitHub，不阻塞启动）
+	update.Start(conf.Version)
 
 	// 3) X11 抓屏
 	cap, err := capture.OpenCapture(cfg.Display)
@@ -83,7 +86,7 @@ func Run(opts conf.CLIOptions) error {
 	}
 
 	// 5) pid 文件（供 stop.sh 使用）
-	pidPath := "server.pid"
+	pidPath := "lancast.pid"
 	_ = os.WriteFile(pidPath, []byte(strconv.Itoa(os.Getpid())), 0o644)
 	defer func() {
 		if b, err := os.ReadFile(pidPath); err == nil && strings.TrimSpace(string(b)) == strconv.Itoa(os.Getpid()) {
@@ -128,7 +131,7 @@ func printBanner(cfg conf.Config, dbPath string, srcW, srcH int, hub *capture.Hu
 	ow, oh := conf.OutDims(cfg, srcW, srcH)
 	line := strings.Repeat("=", 62)
 	fmt.Println(line)
-	fmt.Println("  屏幕共享已启动（Go 版 · 多端模式）")
+	fmt.Printf("  LanCast v%s 已启动（局域网屏幕共享 · 多端模式）\n", conf.Version)
 	fmt.Printf("  本机自测 : http://127.0.0.1:%s%s\n", portStr, q)
 	if host != "" {
 		fmt.Printf("  Windows  : http://%s:%s%s\n", host, portStr, q)

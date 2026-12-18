@@ -7,8 +7,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"screenshare/internal/capture"
-	"screenshare/internal/conf"
+	"lancast/internal/capture"
+	"lancast/internal/conf"
 )
 
 // Sources GET /api/admin/sources（以及 /api/v1/admin/sources）

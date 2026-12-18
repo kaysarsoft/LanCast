@@ -9,9 +9,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"screenshare/internal/capture"
-	"screenshare/internal/db"
-	"screenshare/internal/model"
+	"lancast/internal/capture"
+	"lancast/internal/db"
+	"lancast/internal/model"
 )
 
 // SharingStateKey 是 settings 表中保存共享状态的键。

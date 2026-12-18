@@ -8,9 +8,9 @@ import (
 	"log"
 	"time"
 
-	"screenshare/internal/conf"
-	"screenshare/internal/db"
-	"screenshare/internal/model"
+	"lancast/internal/conf"
+	"lancast/internal/db"
+	"lancast/internal/model"
 )
 
 // CreateSession 生成 32 字节随机会话 ID 并写入数据库，返回会话 ID。

@@ -21,8 +21,8 @@ import (
 	"sync"
 	"time"
 
-	"screenshare/internal/capture"
-	"screenshare/internal/conf"
+	"lancast/internal/capture"
+	"lancast/internal/conf"
 )
 
 const (

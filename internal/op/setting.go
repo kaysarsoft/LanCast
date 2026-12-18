@@ -11,9 +11,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"screenshare/internal/conf"
-	"screenshare/internal/db"
-	"screenshare/internal/model"
+	"lancast/internal/conf"
+	"lancast/internal/db"
+	"lancast/internal/model"
 )
 
 // settingMu 串行化「读-改-写」设置，保证内存缓存与数据库一致。

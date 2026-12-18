@@ -10,8 +10,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"screenshare/internal/capture"
-	"screenshare/internal/op"
+	"lancast/internal/capture"
+	"lancast/internal/op"
 )
 
 func sharingStateLabel(state string) string {

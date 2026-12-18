@@ -10,8 +10,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"screenshare/internal/conf"
-	"screenshare/internal/server/web"
+	"lancast/internal/conf"
+	"lancast/internal/server/web"
+	"lancast/internal/update"
 )
 
 // Index GET / 观看页（电脑/手机/平板浏览器均可直接观看）。
@@ -53,9 +54,12 @@ func Info(c *gin.Context) {
 		as := am.Status()
 		audioActive, audioAvail, audioErr = as.Active, as.Available, as.Error
 	}
+	upd := update.Get(conf.Version)
 	jsonOK(c, http.StatusOK, gin.H{
-		"name":                 "screen-share-go",
+		"name":                 "LanCast",
 		"version":              conf.Version,
+		"latest_version":       upd.Latest,
+		"update_available":     upd.HasUpdate,
 		"api_version":          "v1",
 		"mode":                 "multi-terminal",
 		"protocol":             "mjpeg",

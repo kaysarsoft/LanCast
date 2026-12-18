@@ -11,9 +11,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"screenshare/internal/audio"
-	"screenshare/internal/capture"
-	"screenshare/internal/conf"
+	"lancast/internal/audio"
+	"lancast/internal/capture"
+	"lancast/internal/conf"
 )
 
 // AudioStream 输出本机系统声音的 MP3 实时流。

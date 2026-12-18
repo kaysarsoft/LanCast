@@ -53,20 +53,20 @@ jobs:
       - name: Build Linux ${{ matrix.arch }} (X11/CGO, glibc 2.28 compatible)
         run: |
           set -euo pipefail
-          bash scripts/build-linux-x11.sh "${{ matrix.arch }}" "dist/screen-share-server"
-          NAME="screen-share-linux-${{ matrix.arch }}"
+          bash scripts/build-linux-x11.sh "${{ matrix.arch }}" "dist/lancast-server"
+          NAME="lancast-linux-${{ matrix.arch }}"
           STAGE="stage/$NAME"
           mkdir -p "$STAGE"
-          cp dist/screen-share-server "$STAGE/screen-share-server"
+          cp dist/lancast-server "$STAGE/lancast-server"
           cp README.md start.sh stop.sh "$STAGE/"
-          (cd "$STAGE" && sha256sum screen-share-server > screen-share-server.sha256)
+          (cd "$STAGE" && sha256sum lancast-server > lancast-server.sha256)
           tar -czf "$NAME.tar.gz" -C stage "$NAME"
 
       - name: Upload Linux ${{ matrix.arch }} artifact (not a Release)
         uses: actions/upload-artifact@v4
         with:
-          name: screen-share-linux-${{ matrix.arch }}
-          path: screen-share-linux-${{ matrix.arch }}.tar.gz
+          name: lancast-linux-${{ matrix.arch }}
+          path: lancast-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
           retention-days: 14
 
@@ -94,21 +94,21 @@ jobs:
           GOARCH: ${{ matrix.arch }}
         run: |
           New-Item -ItemType Directory -Force -Path dist, stage | Out-Null
-          go build -trimpath -ldflags "-s -w" -o dist/screen-share-server.exe .
+          go build -trimpath -ldflags "-s -w" -o dist/lancast-server.exe .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $name = "screen-share-windows-${{ matrix.arch }}"
+          $name = "lancast-windows-${{ matrix.arch }}"
           $stage = "stage/$name"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item dist/screen-share-server.exe $stage/
-          Copy-Item README.md, start.bat, build.bat, start_screen_share.vbs, stop_screen_share.vbs $stage/
-          $hash = (Get-FileHash "$stage/screen-share-server.exe" -Algorithm SHA256).Hash.ToLower()
-          "$hash  screen-share-server.exe" | Out-File -Encoding ascii "$stage/screen-share-server.sha256"
+          Copy-Item dist/lancast-server.exe $stage/
+          Copy-Item README.md, start.bat, build.bat, start_lancast.vbs, stop_lancast.vbs $stage/
+          $hash = (Get-FileHash "$stage/lancast-server.exe" -Algorithm SHA256).Hash.ToLower()
+          "$hash  lancast-server.exe" | Out-File -Encoding ascii "$stage/lancast-server.sha256"
           Compress-Archive -Path "$stage/*" -DestinationPath "$name.zip" -Force
 
       - name: Upload Windows ${{ matrix.arch }} artifact (not a Release)
         uses: actions/upload-artifact@v4
         with:
-          name: screen-share-windows-${{ matrix.arch }}
-          path: screen-share-windows-${{ matrix.arch }}.zip
+          name: lancast-windows-${{ matrix.arch }}
+          path: lancast-windows-${{ matrix.arch }}.zip
           if-no-files-found: error
           retention-days: 14

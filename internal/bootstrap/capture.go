@@ -8,8 +8,8 @@ import (
 	"log"
 	"time"
 
-	"screenshare/internal/capture"
-	"screenshare/internal/conf"
+	"lancast/internal/capture"
+	"lancast/internal/conf"
 )
 
 // cursorKey 用来判断鼠标指针是否发生了变化（位置或形状）。

@@ -5,8 +5,8 @@ package op
 import (
 	"time"
 
-	"screenshare/internal/db"
-	"screenshare/internal/model"
+	"lancast/internal/db"
+	"lancast/internal/model"
 )
 
 const maxLogRows = 300

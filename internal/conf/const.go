@@ -4,7 +4,7 @@ package conf
 
 const (
 	// Version 是程序版本号。
-	Version = "2.0-go"
+	Version = "1.0.0"
 
 	DefaultAdminUser     = "admin"
 	DefaultAdminPassword = "kaysar123"

@@ -11,10 +11,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"screenshare/internal/audio"
-	"screenshare/internal/capture"
-	"screenshare/internal/conf"
-	"screenshare/internal/op"
+	"lancast/internal/audio"
+	"lancast/internal/capture"
+	"lancast/internal/conf"
+	"lancast/internal/op"
 )
 
 var (

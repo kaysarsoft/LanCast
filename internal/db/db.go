@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 
-	"screenshare/internal/model"
+	"lancast/internal/model"
 )
 
 // DB 是全局 GORM 句柄。

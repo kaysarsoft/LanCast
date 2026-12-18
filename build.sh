@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 编译 Go 版屏幕共享服务（多端模式），产物: ./screen-share-server
+# 编译 LanCast 局域网屏幕共享服务（多端模式），产物: ./lancast-server
 set -e
 cd "$(dirname "$0")"
 
@@ -14,5 +14,5 @@ if [ -z "$GO" ]; then
   exit 1
 fi
 
-CGO_ENABLED=1 "$GO" build -trimpath -ldflags "-s -w" -o screen-share-server .
-echo "编译完成: $(pwd)/screen-share-server ($(du -h screen-share-server | cut -f1))"
+CGO_ENABLED=1 "$GO" build -trimpath -ldflags "-s -w" -o lancast-server .
+echo "编译完成: $(pwd)/lancast-server ($(du -h lancast-server | cut -f1))"

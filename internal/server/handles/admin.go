@@ -11,9 +11,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"screenshare/internal/conf"
-	"screenshare/internal/op"
-	"screenshare/internal/server/middlewares"
+	"lancast/internal/conf"
+	"lancast/internal/op"
+	"lancast/internal/server/middlewares"
 )
 
 // AdminStats GET /api/admin/stats 后台查看运行状态（不受观看访问码限制）

@@ -1,13 +1,13 @@
 # 运行时数据（包含后台密码哈希、登录会话与操作日志，切勿提交到仓库）
-screen-share.db
-screen-share.db-*
+lancast.db
+lancast.db-*
 config.json
 config.json.bak
-server.pid
+lancast.pid
 *.log
 
 # 编译产物
-/screen-share-server
+/lancast-server
 
 # 临时文件 / 系统文件
 *.tmp
@@ -15,8 +15,8 @@ server.pid
 .workbuddy/
 
 # Windows 编译产物
-/screen-share-server.exe
-/screen-share-server-*.exe
+/lancast-server.exe
+/lancast-server-*.exe
 
 # 本地打包 / 发布目录
 /dist/

@@ -1,11 +1,11 @@
-# 局域网屏幕共享 · Go 版（多端模式）
+# LanCast · 局域网屏幕共享（Go 版，多端模式）
 
 > **许可协议（重要）**：本项目源代码公开，但**禁止商业使用**、**禁止二次开发（修改、改编、制作衍生作品）及分发衍生作品**，详见 [LICENSE](LICENSE)。本项目属于“源码可见（Source-Available）”项目，**不是 OSI 认可的开源许可证**；如需商业使用或二次开发，请联系作者取得书面授权。
 
-把本机的屏幕画面（Linux 为 X11/XWayland 桌面，Windows 为 GDI 抓屏）与**本机系统声音**（Linux PulseAudio，Windows 暂未适配）实时共享给同一局域网内的 **Windows / 手机 / 平板 / 其它原生客户端**。  
+**LanCast** 把本机的屏幕画面（Linux 为 X11/XWayland 桌面，Windows 为 GDI 抓屏）与**本机系统声音**（Linux PulseAudio，Windows 暂未适配）实时共享给同一局域网内的 **Windows / 手机 / 平板 / 其它原生客户端**。  
 观看端不用装任何软件，浏览器打开一个网址即可观看（只读，不传键盘鼠标）；后台可管理访问码、清晰度、帧率、指针、**是否共享声音**与操作日志。
 
-工程采用模块化分层结构：`cmd` → `internal/bootstrap` → `internal/server`（Gin 路由 + handles + middlewares）→ `internal/op`（业务存储）→ `internal/model` + `internal/db`（GORM + SQLite）→ `internal/conf`；抓屏/渲染/广播在 `internal/capture`，系统声音采集与广播在 `internal/audio`，通用工具在 `pkg/utils`，前端静态资源内嵌（`internal/server/web`），编译后是 **单文件可执行程序**。
+工程采用模块化分层结构：`cmd` → `internal/bootstrap` → `internal/server`（Gin 路由 + handles + middlewares）→ `internal/op`（业务存储）→ `internal/model` + `internal/db`（GORM + SQLite）→ `internal/conf`；抓屏/渲染/广播在 `internal/capture`，系统声音采集与广播在 `internal/audio`，版本检查在 `internal/update`，通用工具在 `pkg/utils`，前端静态资源内嵌（`internal/server/web`），编译后是 **单文件可执行程序**。
 
 ## 多端模式设计
 
@@ -24,14 +24,14 @@
 ```
 
 - **观看端 Web**：`/` 是自适应观看页（`viewport` + 移动端媒体查询），Windows Edge/Chrome、手机、平板浏览器都能直接打开；`/stream` 为 `multipart/x-mixed-replace` 的 MJPEG 实时流，`/audio` 为本机系统声音的 MP3 实时流（`audio/mpeg`）。一个抓屏协程编码一帧、一个声音采集进程编码音频，分别广播给所有在线观看端；观看页工具栏带「声音」按钮（也可按 `A`）显示是否共享声音并可静音。
-- **管理端 Web**：`/admin` 独立后台页面（账号登录、开始/暂停/停止共享、访问码开关/内容、清晰度/画质/帧率/指针、**是否共享本机声音**、投屏来源（整屏或指定程序窗口）、运行状态（含声音共享状态）、最近操作、修改密码）。
+- **管理端 Web**：`/admin` 独立后台页面（账号登录、开始/暂停/停止共享、访问码开关/内容、清晰度/画质/帧率/指针、**是否共享本机声音**、投屏来源（整屏或指定程序窗口）、运行状态（含声音共享状态）、**软件版本与自动更新检查**、最近操作、修改密码）。
 - **原生 / 第三方客户端**：统一走 `/api/v1/*`；`GET /api/v1/info` 无需登录即可发现能力与端点；观看访问码可用 `?k=`、`X-Share-Token` 或 `Authorization: Bearer <访问码>`；后台登录返回 `token`（同时下发 Cookie），后续用 `Authorization: Bearer <token>` 即可，不依赖浏览器 Cookie。
 - **向后兼容**：旧地址 `/api/stats`、`/api/admin/*`、`/api/config` 全部保留；客户端可逐步迁移到 `/api/v1`。
 
 ## 目录结构
 
 ```
-screen-sharing/
+LanCast/
 ├── main.go                       仅调用 cmd.Execute()
 ├── cmd/
 │   ├── root.go                   cobra 根命令（版本、Use、RunE）
@@ -63,6 +63,8 @@ screen-sharing/
 │   │   └── hub.go                帧分发中心（一帧广播给所有观看端）
 │   ├── audio/
 │   │   └── manager.go            本机系统声音采集：PulseAudio monitor 源 → ffmpeg(MP3) → 订阅者广播
+│   ├── update/
+│   │   └── update.go             版本检查：并行查询 Gitee / GitHub 的 Release / Tag，比较当前版本
 │   ├── platform/
 │   │   ├── console_windows.go    Windows 控制台关闭快速编辑（防止日志阻塞导致后台无响应）
 │   │   └── console_other.go      非 Windows 空实现
@@ -71,22 +73,22 @@ screen-sharing/
 │       ├── middlewares/
 │       │   ├── access.go         观看访问码校验（?k= / X-Share-Token / Bearer）
 │       │   └── admin.go          后台会话校验（Cookie / Bearer）
-│       ├── handles/              base/index/stats/stream/audio/auth/config/admin/sources/sharing 接口实现
+│       ├── handles/              base/index/stats/stream/audio/auth/config/admin/sources/sharing/update 接口实现
 │       └── web/                  embed.go + static/index.html + static/admin.html
 ├── pkg/utils/net.go              局域网 IP 探测等通用工具
 ├── scripts/build-linux-x11.sh    Linux X11+CGO 交叉编译脚本（zig cc，glibc 2.28）
 ├── .github/workflows/go.yml      GitHub Actions：Windows/Linux × amd64/arm64 四端打包（仅 Artifacts，不发布 Release）
 ├── build.sh / start.sh / stop.sh                     Linux 编译与启停
 ├── build.bat / start.bat                             Windows 编译与一键启动
-├── start_screen_share.vbs / stop_screen_share.vbs    Windows 后台启停脚本
-├── screen-share.db               SQLite 数据库（运行时生成，唯一数据源）
+├── start_lancast.vbs / stop_lancast.vbs    Windows 后台启停脚本
+├── lancast.db               SQLite 数据库（运行时生成，唯一数据源）
 ├── config.json.bak               旧版 JSON 配置（运行时导入后改名留档）
 ```
 
 ## 快速开始
 
 ```bash
-cd screen-sharing
+cd LanCast
 bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动编译
 ```
 
@@ -96,7 +98,7 @@ bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动�
 - 后台管理：`http://<本机IP>:5678/admin`，账号 **admin**，默认密码见 `internal/conf/const.go` 的 `DefaultAdminPassword`（首次登录后请立即修改）
 - 开放 API 发现：`http://<本机IP>:5678/api/v1/info`
 
-观看页操作：按 `F` 全屏、`空格` 暂停、`M` 切换 1:1、`A` 开关声音（工具栏「声音」按钮会显示当前是否共享声音/已静音/已关闭）。停止共享：Linux 执行 `bash stop.sh`，Windows 双击 `stop_screen_share.vbs`。
+观看页操作：按 `F` 全屏、`空格` 暂停、`M` 切换 1:1、`A` 开关声音（工具栏「声音」按钮会显示当前是否共享声音/已静音/已关闭）。停止共享：Linux 执行 `bash stop.sh`，Windows 双击 `stop_lancast.vbs`。
 
 ## 多端构建（Windows / Linux）
 
@@ -112,34 +114,34 @@ bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动�
 ### 本地编译 Windows
 
 ```bat
-build.bat                      :: 输出 screen-share-server.exe（默认 windows/amd64）
+build.bat                      :: 输出 lancast-server.exe（默认 windows/amd64）
 build.bat windows arm64        :: 交叉编译 Windows ARM64
 ```
 
 ```bash
 # 或直接使用 go
-CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o screen-share-server.exe .
+CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o lancast-server.exe .
 ```
 
-Windows 运行：`screen-share-server.exe --port 5678`（首次启动自动创建 `screen-share.db`，默认账号 `admin` / 默认密码同 Linux 版）；也可双击 `start.bat` 一键启动并打开观看页。
+Windows 运行：`lancast-server.exe --port 5678`（首次启动自动创建 `lancast.db`，默认账号 `admin` / 默认密码同 Linux 版）；也可双击 `start.bat` 一键启动并打开观看页。
 
-Windows 启停脚本（与 `screen-share-server.exe` 放在同一目录，风格仿照 alist 的极简 vbs）：
-- `start_screen_share.vbs`：双击后在后台隐藏启动 `screen-share-server.exe --port 5678`，数据保存在脚本同目录。
-- `stop_screen_share.vbs`：双击后结束 `screen-share-server.exe` 进程。
-- 需要改端口时编辑 `start_screen_share.vbs` 中的 `--port 5678`。
+Windows 启停脚本（与 `lancast-server.exe` 放在同一目录，风格仿照 alist 的极简 vbs）：
+- `start_lancast.vbs`：双击后在后台隐藏启动 `lancast-server.exe --port 5678`，数据保存在脚本同目录。
+- `stop_lancast.vbs`：双击后结束 `lancast-server.exe` 进程。
+- 需要改端口时编辑 `start_lancast.vbs` 中的 `--port 5678`。
 
 ### 本地 / CI 交叉编译 Linux（X11+CGO，兼容银河麒麟 V10 SP1）
 
 银河麒麟 V10 SP1 为 glibc 2.28，因此 Linux 产物使用 zig cc 以 `glibc 2.28` 为目标交叉编译（自动下载 Debian buster 的 X11 头文件与 libX11，并校验 ELF 的 GLIBC 符号版本不超过 2.28）：
 
 ```bash
-ZIG=/path/to/zig bash scripts/build-linux-x11.sh amd64   # 输出 dist/screen-share-server-linux-amd64
-ZIG=/path/to/zig bash scripts/build-linux-x11.sh arm64   # 输出 dist/screen-share-server-linux-arm64
+ZIG=/path/to/zig bash scripts/build-linux-x11.sh amd64   # 输出 dist/lancast-server-linux-amd64
+ZIG=/path/to/zig bash scripts/build-linux-x11.sh arm64   # 输出 dist/lancast-server-linux-arm64
 ```
 
 麒麟本机已装 gcc 与 `libx11-dev` 时，仍可直接 `bash build.sh` 本地编译（`CGO_ENABLED=1`）。
 
-GitHub Actions（`.github/workflows/go.yml`）在 push / PR / 手动触发时自动构建 **Windows amd64、Windows arm64、Linux amd64、Linux arm64** 四个安装包并上传为 Artifacts（zip / tar.gz）。工作流只有 `contents: read` 权限，**不创建 Release、不把安装包挂到 Release**；需在银河麒麟 ARM 真机实测通过后才由维护者手动发布。
+GitHub Actions（`.github/workflows/go.yml`）在 push / PR / 手动触发时自动构建 **Windows amd64、Windows arm64、Linux amd64、Linux arm64** 四个安装包并上传为 Artifacts（zip / tar.gz）。工作流只有 `contents: read` 权限，**不创建 Release、不把安装包挂到 Release**；需在银河麒麟 ARM 真机实测通过后才由维护者手动发布。安装包产物名：`lancast-linux-amd64.tar.gz`、`lancast-linux-arm64.tar.gz`、`lancast-windows-amd64.zip`、`lancast-windows-arm64.zip`（包内可执行文件 `lancast-server` / `lancast-server.exe`）。
 
 | 平台 | 抓屏 | 鼠标指针 | 指定窗口 | 声音共享 |
 | --- | --- | --- | --- | --- |
@@ -147,11 +149,11 @@ GitHub Actions（`.github/workflows/go.yml`）在 push / PR / 手动触发时自
 | Linux（无 CGO 降级） | 占位（不可抓屏） | 无 | 无 | 同左 |
 | Windows | GDI `BitBlt` | `DrawIconEx` 画入画面 | `PrintWindow` + `EnumWindows` | 暂未适配（缺少 ffmpeg 只代表声音不可用，后台显示「不可用」，画面共享不受影响） |
 
-> Windows 构建产物在 Git Bash 下没有 `start.sh`/`stop.sh`，可直接运行 exe，或使用 `start.bat`、`start_screen_share.vbs` / `stop_screen_share.vbs`；Linux 使用 `bash start.sh` / `bash stop.sh`。
+> Windows 构建产物在 Git Bash 下没有 `start.sh`/`stop.sh`，可直接运行 exe，或使用 `start.bat`、`start_lancast.vbs` / `stop_lancast.vbs`；Linux 使用 `bash start.sh` / `bash stop.sh`。
 
 ## 数据库（SQLite + GORM）
 
-数据库文件默认在程序同目录的 `screen-share.db`（`--db` 可改），WAL 模式，GORM 自动建表/迁移（兼容旧版库表结构）。
+数据库文件默认在程序同目录的 `lancast.db`（`--db` 可改），WAL 模式，GORM 自动建表/迁移（兼容旧版库表结构）。
 
 | 表          | 字段                                                         | 存放内容                                                                         |
 | ---------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -162,7 +164,18 @@ GitHub Actions（`.github/workflows/go.yml`）在 push / PR / 手动触发时自
 
 - **首次启动**：自动建库建表；若目录里存在旧版 `config.json`，会把设置与后台账号哈希导入数据库，随后旧文件改名为 `config.json.bak`（之后数据库是唯一数据源）。
 - **命令行参数**（`--port`、`--no-auth` 等）只对本次运行生效，不回写数据库；后台页面「保存并应用」才写入 `settings` 表。
-- **忘记后台密码**：停服务后删除 `screen-share.db`（连同 `-wal` / `-shm`）再启动，恢复默认设置和默认密码；或用 SQLite 工具改 `admins` 表。
+- **忘记后台密码**：停服务后删除 `lancast.db`（连同 `-wal` / `-shm`）再启动，恢复默认设置和默认密码；或用 SQLite 工具改 `admins` 表。
+
+## 版本与自动更新检查
+
+- **当前版本**：`1.0.0`，定义在 `internal/conf/const.go` 的 `Version`；显示在后台页顶部（`LanCast 后台 v1.0.0`）与「软件版本」卡片，也在 `GET /api/v1/info` 的 `version` 字段返回，命令行 `lancast-server --version` 同样输出。
+- **仓库地址**：Gitee `https://gitee.com/kaysarsoft/LanCast`、GitHub `https://github.com/kaysarsoft/LanCast`（常量在 `internal/update/update.go`）。
+- **自动识别是否最新版**：软件启动后立即在后台检查一次（不阻塞启动与共享），之后每 **6 小时**自动检查；也可在后台「软件版本」卡片点「立即检查更新」。
+  - 并行查询两个仓库的 `releases/latest`（取 `tag_name`）；仓库没有 Release 时退回 `tags` 列表，取其中最高的合法版本号；两边都查到版本时取较高者。
+  - 与当前版本按 `主.次.修订` 数值比较：`latest > current` → 后台状态显示「发现新版本 vX.Y.Z」并给出发布页链接；否则显示「已是最新」；两个仓库都没有发布 Release/Tag 时也视为已是最新（提示“仓库暂未发布 Release/Tag”）。
+  - 单次检查总超时 6 秒；网络失败（断网/超时/限流）只在后台「软件版本」卡片提示“检查失败：原因”，**不影响屏幕共享**，下次自动检查或手动重试即可。
+  - 控制台启动日志也会打印检查结果（`发现新版本 v…` / `当前已是最新版本 v…` / `版本检查失败`）。
+- **发布新版本让客户端识别**：发布前把 `internal/conf/const.go` 的 `Version` 改成新版本号并编译；在 Gitee / GitHub 创建 Release 或打 Tag，标签名用 `v1.0.1`、`v1.1.0` 这种 `vX.Y.Z` 形式（`v` 可省略），客户端即可识别为最新版本。
 
 ## 后台管理（/admin）
 
@@ -181,6 +194,7 @@ GitHub Actions（`.github/workflows/go.yml`）在 push / PR / 手动触发时自
 | 投屏来源       | **整屏共享（全屏）** 或 **指定程序窗口**；列出当前可抓取的窗口（标题/类名/尺寸），点「刷新列表」重新扫描；指定窗口被遮挡也能看，最小化/关闭时临时回退整屏 |
 | 运行状态       | 实时输出分辨率、实测帧率、观看人数、编码耗时、声音共享状态（已关闭 / 已开启 / 共享中 / 不可用）、当前观看地址（每 2 秒刷新） |
 | 修改后台密码     | 输入当前密码 + 新密码（6~64 位），保存为新的加盐哈希，其它设备会话自动失效                 |
+| 软件版本       | 显示当前版本、仓库最新版本、上次检查时间与来源；状态徽标（已是最新 / 发现新版本 / 检查失败）；「立即检查更新」按钮；Gitee / GitHub 仓库链接 |
 | 最近操作       | 显示 `logs` 表里的最近记录（每 10 秒刷新）                               |
 
 所有设置**保存即生效**（写入 SQLite，无需重启）；修改访问码后，已打开的观看页需用新地址刷新。
@@ -191,7 +205,7 @@ GitHub Actions（`.github/workflows/go.yml`）在 push / PR / 手动触发时自
 
 | 方法与路径                                             | 鉴权         | 作用                                                          |
 | ------------------------------------------------- | ---------- | ----------------------------------------------------------- |
-| `GET /api/v1/info`                                | 无          | 多端发现：版本、模式、是否需访问码、共享状态、声音共享状态（`audio`/`audio_active`/`audio_available`/`audio_error`）、画面尺寸、端点列表 |
+| `GET /api/v1/info`                                | 无          | 多端发现：名称 `LanCast`、版本、最新版本（`latest_version` / `update_available`）、模式、是否需访问码、共享状态、声音共享状态（`audio`/`audio_active`/`audio_available`/`audio_error`）、画面尺寸、端点列表 |
 | `GET /`                                           | 观看访问码（若启用） | 观看页（PC/手机/平板自适应）                                            |
 | `GET /stream`（v1：`/api/v1/stream`）                | 观看访问码（若启用） | MJPEG 实时流 `multipart/x-mixed-replace`                       |
 | `GET /audio`（v1：`/api/v1/audio`）                  | 观看访问码（若启用） | 本机系统声音 MP3 实时流 `audio/mpeg`；未开启声音共享返回 404，暂停/停止共享返回 503 |
@@ -210,6 +224,8 @@ GitHub Actions（`.github/workflows/go.yml`）在 push / PR / 手动触发时自
 | `POST /api/admin/sharing/start`（v1 同）             | 后台会话       | 开始/恢复共享                                                   |
 | `POST /api/admin/sharing/pause`（v1 同）             | 后台会话       | 暂停共享（观看端显示“共享已暂停”）                                       |
 | `POST /api/admin/sharing/stop`（v1 同）              | 后台会话       | 停止共享（观看端显示“共享已停止”，视频流断开）                               |
+| `GET /api/admin/update`（v1 同）                     | 后台会话       | 当前版本与最近一次版本检查结果（`current`/`latest`/`has_update`/`checked`/`checked_at`/`error`/`release_url`/`source`/`gitee_url`/`github_url`/`interval_seconds`），不联网 |
+| `POST /api/admin/update/check`（v1 同）              | 后台会话       | 立即联网检查是否为最新版并返回最新结果（最长约 6 秒）                              |
 | `GET/PUT/POST /api/config`                        | 后台会话       | 兼容旧地址，行为同 `/api/admin/config`                               |
 
 鉴权方式：
@@ -272,7 +288,7 @@ curl -s http://127.0.0.1:5678/api/v1/info
 
 | 参数                      | 默认              | 说明                                  |
 | ----------------------- | --------------- | ----------------------------------- |
-| `--db screen-share.db`  | screen-share.db | SQLite 数据库文件路径，不存在时自动创建             |
+| `--db lancast.db`  | lancast.db | SQLite 数据库文件路径，不存在时自动创建             |
 | `--config config.json`  | config.json     | 旧版 JSON 配置路径，仅首次建库时导入（导入后改名 `.bak`） |
 | `--port 5678`           | 数据库值            | 等价于 `--listen 0.0.0.0:端口`，只对本次运行生效  |
 | `--listen 0.0.0.0:5678` | 数据库值            | 监听地址，只对本次运行生效                       |
@@ -291,6 +307,7 @@ curl -s http://127.0.0.1:5678/api/v1/info
 | ------------------------------- | ----------------------------------------------------------------- |
 | 改默认端口 / 帧率 / 画质 / 默认访问码         | `internal/conf/config.go` 的 `DefaultConfig()`                     |
 | 改版本号 / 默认后台账号密码 / 会话时长 / 哈希迭代次数 | `internal/conf/const.go`                                          |
+| 改自动更新检查逻辑 / 仓库地址                 | `internal/update/update.go`（`GiteeRepo`、`GitHubRepo`、`CheckInterval`） |
 | 改数据库表结构、日志保留条数                  | `internal/model/models.go`、`internal/op/log.go`                   |
 | 改登录逻辑、新增后台接口                    | `internal/server/handles/`；路由在 `internal/server/router.go`        |
 | 改鉴权（访问码 / 后台会话）                 | `internal/server/middlewares/access.go`、`admin.go`                |
@@ -310,15 +327,16 @@ curl -s http://127.0.0.1:5678/api/v1/info
 - 声音共享（可选）：PulseAudio（`pactl`）+ `ffmpeg`（需带 `libmp3lame` 编码器）；未安装/未运行时仅声音不可用，画面共享不受影响；Windows 端声音暂未适配。
 - Web 框架：**Gin**（路由 / 中间件 / JSON）；ORM：**GORM + github.com/glebarez/sqlite**（底层 modernc.org/sqlite，纯 Go 无 cgo）；CLI：**Cobra**；前端通过 `go:embed` 内嵌。
 - XFixes 用 `dlopen("libXfixes.so.3")` 动态加载，不需要 `-dev` 头文件和软链接；没装 XFixes 也能跑，只是没有鼠标指针。
-- 编译命令：Linux 见 `build.sh`（`CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o screen-share-server .`）；Windows 见 `build.bat`（`CGO_ENABLED=0`）。
+- 编译命令：Linux 见 `build.sh`（`CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o lancast-server .`）；Windows 见 `build.bat`（`CGO_ENABLED=0`）。
 
 ## 常见问题
 
 - **Windows 打不开/没反应**：先看本机 IP 是否变了（`hostname -I`，例如 `192.168.x.x`），以启动横幅打印的地址为准；确认两台设备在同一局域网；若后台开启了访问码，地址必须带 `?k=访问码`。
-- **打不开后台 / 忘记密码**：后台地址是 `http://<IP>:5678/admin`；忘记密码按上面「数据库」一节删除 `screen-share.db` 后重启恢复默认。
+- **打不开后台 / 忘记密码**：后台地址是 `http://<IP>:5678/admin`；忘记密码按上面「数据库」一节删除 `lancast.db` 后重启恢复默认。
 - **画面卡/帧率低**：机器负载高时会掉帧；在后台把清晰度调小（如 1280）或画质调低立竿见影。
 - **无观看者时**：服务不抓屏不编码，几乎不占 CPU；有人打开观看页立即恢复，首帧约 0.2–0.6 秒。
 - **没有声音 / 声音按钮显示“声音已关闭”**：后台「画面与清晰度」里确认「是否共享本机声音」已勾选并保存；观看页若显示“点击开声音”是浏览器禁止自动播放，点一下按钮即可；显示“声音不可用”请检查本机 PulseAudio（`pactl list short sources` 应有 `*.monitor`）与 `ffmpeg -encoders | grep libmp3lame`。
+- **软件版本显示“检查失败”/一直没检查到**：检查更新需要本机能访问 Gitee 或 GitHub（任一可达即可）；断网、超时或接口限流都会显示失败原因，不影响共享；稍后点「立即检查更新」重试。仓库还没有发布任何 Release/Tag 时会显示“当前已是最新版本（仓库暂未发布 Release/Tag）”。
 - **端口占用**：`bash start.sh --port 5679`（本次运行生效），或停服务后改数据库里的 listen。
 - **停止服务**：`bash stop.sh`（校验 `/proc/<pid>/cmdline` 后才杀，避免误杀）。
 
@@ -331,4 +349,4 @@ curl -s http://127.0.0.1:5678/api/v1/info
 - **例外**：作者本人及获得作者书面授权的主体；如需商业使用或二次开发，请联系作者取得书面授权。
 - **性质说明**：本协议不是 OSI 认可的开源许可证，本项目属于“源码可见（Source-Available）”项目。
 
-Copyright (c) 2026 kaysarsoft（凯撒）· https://gitee.com/kaysarsoft/screen-sharing
+Copyright (c) 2026 kaysarsoft（凯撒）· https://gitee.com/kaysarsoft/LanCast · https://github.com/kaysarsoft/LanCast

@@ -13,9 +13,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"screenshare/internal/conf"
-	"screenshare/internal/op"
-	"screenshare/internal/server/middlewares"
+	"lancast/internal/conf"
+	"lancast/internal/op"
+	"lancast/internal/server/middlewares"
 )
 
 // AdminLogin POST /api/admin/login  {username, password}

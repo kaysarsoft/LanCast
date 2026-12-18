@@ -1,4 +1,4 @@
-module screenshare
+module lancast
 
 go 1.25.0
 

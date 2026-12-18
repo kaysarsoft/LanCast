@@ -1,6 +1,6 @@
 package main
 
-import "screenshare/cmd"
+import "lancast/cmd"
 
 func main() {
 	cmd.Execute()

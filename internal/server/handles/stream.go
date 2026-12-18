@@ -12,7 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"screenshare/internal/capture"
+	"lancast/internal/capture"
 )
 
 // Stream 输出 multipart/x-mixed-replace 的 MJPEG 流。

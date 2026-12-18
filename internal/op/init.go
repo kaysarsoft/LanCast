@@ -9,9 +9,9 @@ import (
 
 	"gorm.io/gorm/clause"
 
-	"screenshare/internal/conf"
-	"screenshare/internal/db"
-	"screenshare/internal/model"
+	"lancast/internal/conf"
+	"lancast/internal/db"
+	"lancast/internal/model"
 )
 
 // InitStore 检查数据库是否已初始化；首次建库时导入旧版 config.json 的设置与账号，

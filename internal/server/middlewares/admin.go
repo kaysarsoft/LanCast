@@ -8,8 +8,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"screenshare/internal/conf"
-	"screenshare/internal/op"
+	"lancast/internal/conf"
+	"lancast/internal/op"
 )
 
 const (

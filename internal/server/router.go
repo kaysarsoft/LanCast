@@ -7,10 +7,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"screenshare/internal/audio"
-	"screenshare/internal/capture"
-	"screenshare/internal/server/handles"
-	"screenshare/internal/server/middlewares"
+	"lancast/internal/audio"
+	"lancast/internal/capture"
+	"lancast/internal/server/handles"
+	"lancast/internal/server/middlewares"
 )
 
 // NewRouter 组装全部 HTTP 路由。
@@ -53,6 +53,8 @@ func NewRouter(hub *capture.Hub, am *audio.Manager, sw, sh int, started time.Tim
 	admin.POST("/sharing/start", handles.AdminSharingStart)
 	admin.POST("/sharing/pause", handles.AdminSharingPause)
 	admin.POST("/sharing/stop", handles.AdminSharingStop)
+	admin.GET("/update", handles.AdminUpdate)
+	admin.POST("/update/check", handles.AdminUpdateCheck)
 
 	// 兼容旧地址 /api/config（同样需要后台登录）
 	r.GET("/api/config", middlewares.AdminAuth(), handles.AdminConfig)
@@ -80,6 +82,8 @@ func NewRouter(hub *capture.Hub, am *audio.Manager, sw, sh int, started time.Tim
 	v1Admin.POST("/sharing/start", handles.AdminSharingStart)
 	v1Admin.POST("/sharing/pause", handles.AdminSharingPause)
 	v1Admin.POST("/sharing/stop", handles.AdminSharingStop)
+	v1Admin.GET("/update", handles.AdminUpdate)
+	v1Admin.POST("/update/check", handles.AdminUpdateCheck)
 
 	r.NoRoute(handles.NotFound)
 	r.NoMethod(handles.MethodNotAllowed)

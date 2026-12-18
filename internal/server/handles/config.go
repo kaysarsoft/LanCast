@@ -11,8 +11,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"screenshare/internal/conf"
-	"screenshare/internal/op"
+	"lancast/internal/conf"
+	"lancast/internal/op"
 )
 
 // AdminConfig 读取或修改设置（路由已挂 AdminAuth 中间件）。

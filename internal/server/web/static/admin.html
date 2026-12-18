@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>屏幕共享 · 后台管理</title>
+<title>LanCast · 后台管理</title>
 <style>
   :root {
     color-scheme: dark;
@@ -233,14 +233,14 @@
 <div id="login-view">
   <form id="login-form" class="card login-card" autocomplete="off">
     <div class="badge"><span></span></div>
-    <h1>后台管理</h1>
+    <h1>LanCast 后台管理</h1>
     <p class="muted">登录后可管理共享状态、访问码、投屏来源与清晰度</p>
     <label class="field"><span>账号</span><input id="lg-user" type="text" value="admin" autocomplete="username" placeholder="admin"></label>
     <label class="field"><span>密码</span><input id="lg-pass" type="password" autocomplete="current-password" placeholder="请输入密码"></label>
     <button class="btn primary block" id="lg-btn" type="submit">登录</button>
     <div class="msg" id="lg-msg"></div>
     <div class="login-foot">
-      仅限管理员使用。忘记密码：停掉服务后删除 <code>screen-share.db</code> 再启动，会恢复默认设置和默认密码。
+      仅限管理员使用。忘记密码：停掉服务后删除 <code>lancast.db</code> 再启动，会恢复默认设置和默认密码。
     </div>
     <a class="muted small" href="/" target="_blank">← 返回观看页</a>
   </form>
@@ -258,7 +258,7 @@
           </svg>
         </div>
         <div>
-          <h1>屏幕共享后台 <span class="ver-chip" id="ver">2.0-go</span></h1>
+          <h1>LanCast 后台 <span class="ver-chip" id="ver">1.0.0</span></h1>
           <div class="sub" id="who">当前账号：admin</div>
         </div>
       </div>
@@ -364,6 +364,27 @@
       <p class="hint">密码只保存加盐哈希（PBKDF2-SHA256），存在 SQLite 数据库里，不存明文。修改后其它设备的后台登录会话会自动失效。</p>
     </section>
 
+    <section class="card wide" id="card-update">
+      <div class="card-head">
+        <h2>软件版本</h2>
+        <span class="pill" id="upd-pill">检查中…</span>
+      </div>
+      <dl class="stats">
+        <div><dt>当前版本</dt><dd id="upd-current">v1.0.0</dd></div>
+        <div><dt>仓库最新版本</dt><dd id="upd-latest">—</dd></div>
+        <div><dt>上次检查</dt><dd id="upd-time">—</dd></div>
+        <div><dt>版本来源</dt><dd id="upd-source">—</dd></div>
+      </dl>
+      <div class="sharing-actions" style="margin-top:12px">
+        <button class="btn" id="btn-upd-check" type="button">立即检查更新</button>
+        <a class="btn" href="https://gitee.com/kaysarsoft/LanCast" target="_blank" rel="noopener">Gitee 仓库 ↗</a>
+        <a class="btn" href="https://github.com/kaysarsoft/LanCast" target="_blank" rel="noopener">GitHub 仓库 ↗</a>
+        <a class="btn hidden" id="upd-link" target="_blank" rel="noopener">查看新版本 ↗</a>
+      </div>
+      <div class="msg" id="upd-msg"></div>
+      <p class="hint">软件启动后会在后台自动检查版本，之后每 6 小时查询一次 Gitee / GitHub 上 LanCast 仓库的最新 Release（没有 Release 时看 Tag）并与当前版本比较；也可点击「立即检查更新」。检查需要访问外网，失败不影响屏幕共享。</p>
+    </section>
+
     <section class="card wide">
       <div class="card-head">
         <h2>最近操作</h2>
@@ -407,11 +428,13 @@
   var API_TIMEOUT_MS = 8000;
   async function api(path, opts) {
     var o = Object.assign({ cache: "no-store", credentials: "same-origin" }, opts || {});
+    var timeoutMs = (o.timeout && o.timeout > 0) ? o.timeout : API_TIMEOUT_MS;
+    delete o.timeout;
     var ctrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
     var timer = null;
     if (ctrl && !o.signal) {
       o.signal = ctrl.signal;
-      timer = setTimeout(function () { ctrl.abort(); }, API_TIMEOUT_MS);
+      timer = setTimeout(function () { ctrl.abort(); }, timeoutMs);
     }
     try {
       var r = await fetch(path, o);
@@ -773,6 +796,80 @@
     }, 2000);
   }
 
+  // ---------------- 软件版本与更新检查 ----------------
+  var updBusy = false;
+  function renderUpdate(u) {
+    if (!u) return;
+    var cur = u.current || "";
+    if (cur) {
+      $("ver").textContent = cur;
+      $("upd-current").textContent = "v" + cur;
+    }
+    var pill = $("upd-pill"), latest = $("upd-latest"), link = $("upd-link"), msg = $("upd-msg");
+    latest.textContent = u.latest ? "v" + u.latest : "—";
+    $("upd-time").textContent = u.checked_at || (u.error ? "—" : "尚未检查");
+    $("upd-source").textContent = u.source === "gitee" ? "Gitee" : (u.source === "github" ? "GitHub" : "—");
+    link.classList.add("hidden");
+    msg.textContent = "";
+    msg.className = "msg";
+    if (u.error) {
+      pill.className = "pill stopped";
+      pill.textContent = "检查失败";
+      pill.title = u.error;
+      msg.className = "msg err";
+      msg.textContent = "检查失败：" + u.error;
+    } else if (u.has_update && u.latest) {
+      pill.className = "pill paused";
+      pill.textContent = "发现新版本";
+      pill.title = "";
+      if (u.release_url) {
+        link.href = u.release_url;
+        link.classList.remove("hidden");
+      }
+      msg.textContent = "发现新版本 v" + u.latest + "（当前 v" + cur + "），可前往仓库下载更新";
+    } else {
+      pill.className = "pill running";
+      pill.textContent = "已是最新";
+      pill.title = "";
+      msg.className = "msg ok";
+      msg.textContent = u.latest ? ("当前已是最新版本（仓库最新 v" + u.latest + "）") : ("当前已是最新版本（仓库暂未发布 Release/Tag）");
+    }
+  }
+  async function loadUpdate() {
+    if (updBusy) return;
+    updBusy = true;
+    try {
+      var r = await api("/api/admin/update");
+      if (r.ok && r.body) renderUpdate(r.body);
+    } finally {
+      updBusy = false;
+    }
+  }
+  $("btn-upd-check").onclick = async function () {
+    var btn = $("btn-upd-check"), pill = $("upd-pill");
+    btn.disabled = true;
+    btn.textContent = "检查中…";
+    pill.className = "pill";
+    pill.textContent = "检查中…";
+    try {
+      var r = await api("/api/admin/update/check", { method: "POST", timeout: 15000 });
+      if (r.status === 401) { showLogin("登录已过期，请重新登录"); return; }
+      if (!r.ok || !r.body) {
+        pill.className = "pill stopped";
+        pill.textContent = "检查失败";
+        toast("检查更新失败：" + ((r.body && r.body.error) || ("HTTP " + r.status)), "err");
+        return;
+      }
+      renderUpdate(r.body);
+      if (r.body.error) toast("检查更新失败：" + r.body.error, "err");
+      else if (r.body.has_update) toast("发现新版本 v" + r.body.latest, "ok");
+      else toast("当前已是最新版本", "ok");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "立即检查更新";
+    }
+  };
+
   // ---------------- 最近操作（logs 表） ----------------
   function logActionClass(action) {
     if (!action) return "";
@@ -862,6 +959,7 @@
         showApp(r.body.username || "admin");
         await loadConfig();
         pollStats();
+        loadUpdate();
       } else {
         showLogin(r.status === 0 ? ((r.body && r.body.error) || "无法连接服务，请检查服务是否运行") : "");
       }

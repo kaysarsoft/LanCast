@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	"screenshare/internal/conf"
+	"lancast/internal/conf"
 )
 
 var (

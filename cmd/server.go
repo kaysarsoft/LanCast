@@ -1,12 +1,12 @@
 package cmd
 
-// server 命令的参数与执行（保持 `screen-share-server --port 5678` 这种直接可用的形式）。
+// server 命令的参数与执行（保持 `lancast-server --port 5678` 这种直接可用的形式）。
 
 import (
 	"github.com/spf13/cobra"
 
-	"screenshare/internal/bootstrap"
-	"screenshare/internal/conf"
+	"lancast/internal/bootstrap"
+	"lancast/internal/conf"
 )
 
 var (
@@ -26,7 +26,7 @@ var (
 func init() {
 	f := rootCmd.Flags()
 	f.StringVar(&flagConfig, "config", "config.json", "旧版 JSON 配置文件路径（仅首次建库时导入，导入后改名为 .bak）")
-	f.StringVar(&flagDB, "db", "screen-share.db", "SQLite 数据库文件路径（不存在时自动创建）")
+	f.StringVar(&flagDB, "db", "lancast.db", "SQLite 数据库文件路径（不存在时自动创建）")
 	f.StringVar(&flagListen, "listen", "", "监听地址，如 0.0.0.0:5678（本次运行生效，默认取数据库）")
 	f.IntVar(&flagPort, "port", 0, "监听端口（固定监听 0.0.0.0:端口，本次运行生效）")
 	f.StringVar(&flagDisplay, "display", "", "X 显示名，如 :0（本次运行生效，默认取数据库或 $DISPLAY）")

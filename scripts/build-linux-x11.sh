@@ -32,7 +32,7 @@ case "$ARCH" in
 esac
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-OUT="${2:-$ROOT/dist/screen-share-server-linux-$ARCH}"
+OUT="${2:-$ROOT/dist/lancast-server-linux-$ARCH}"
 ZIG="${ZIG:-zig}"
 
 if command -v cygpath >/dev/null 2>&1; then

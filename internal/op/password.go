@@ -10,7 +10,7 @@ import (
 	"encoding/hex"
 	"strings"
 
-	"screenshare/internal/conf"
+	"lancast/internal/conf"
 )
 
 // derivePassword 用 PBKDF2-HMAC-SHA256 派生密码哈希（加盐，抗彩虹表）。

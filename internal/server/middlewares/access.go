@@ -9,7 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"screenshare/internal/conf"
+	"lancast/internal/conf"
 )
 
 const denyHTML = `<!DOCTYPE html><meta charset="utf-8"><body style="background:#0b0d10;color:#e8eef5;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center"><h2 style="font-weight:600">访问码不正确</h2><p style="color:#93a1b1">请使用启动时终端里打印的完整链接（包含 ?k=…）打开。</p></div></body>`
