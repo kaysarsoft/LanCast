@@ -85,7 +85,150 @@ LanCast/
 ├── config.json.bak               旧版 JSON 配置（运行时导入后改名留档）
 ```
 
-## 快速开始
+## 安装教程
+
+> 适用于下载官方编译好的安装包直接部署；想从源码自行编译见下方「多端构建」章节。
+
+### 1. 获取安装包
+
+当前版本 **v1.0.0** 由 GitHub Actions 自动编译（`Build` 工作流），产物上传在 **Actions Artifacts**（暂未发布 Release；Artifacts 默认保留 14 天）：
+
+1. 打开 GitHub Actions：<https://github.com/kaysarsoft/LanCast/actions>，进入最新一次成功的 `Build`；
+2. 在页面底部 **Artifacts** 区域按设备下载对应安装包：
+
+| 设备 | 架构判断 | 安装包 |
+| --- | --- | --- |
+| 普通 Windows 电脑（x64） | 64 位 Intel/AMD | `lancast-windows-amd64.zip` |
+| Windows ARM 设备（如骁龙本） | ARM64 | `lancast-windows-arm64.zip` |
+| 银河麒麟 / Ubuntu 等 Linux（x86_64） | `uname -m` 显示 `x86_64` | `lancast-linux-amd64.tar.gz` |
+| 银河麒麟 ARM 等 Linux（aarch64） | `uname -m` 显示 `aarch64` | `lancast-linux-arm64.tar.gz` |
+
+安装包内已包含可执行文件、启停脚本、README 与 SHA256 校验文件；Linux 包用 zig 以 **glibc 2.28** 为目标交叉编译，兼容银河麒麟 V10 SP1。
+
+### 2. Windows 安装
+
+**系统要求**：Windows 10 / 11（amd64 或 arm64），无需安装 Go、gcc、数据库或其它运行库（数据库为程序自带的 SQLite 文件）。
+
+1. 解压 `lancast-windows-amd64.zip`（ARM 设备用 `lancast-windows-arm64.zip`）到任意固定目录，例如 `C:\LanCast`。不要直接放在压缩包里双击运行。
+2. 校验文件（可选）：`certutil -hashfile lancast-server.exe SHA256`，与同目录 `lancast-server.sha256` 中的哈希对比。
+3. 启动服务（任选其一）：
+   - **双击 `start_lancast.vbs`**：在后台隐藏窗口启动 `lancast-server.exe --port 5678`（无黑窗，推荐日常使用）；
+   - **双击 `start.bat`**：弹出控制台窗口运行服务并自动打开观看页；
+   - 命令行：在目录中执行 `lancast-server.exe --port 5678`。
+4. 首次启动会在程序同目录自动生成 `lancast.db`（全部配置与账号数据都在这个文件里，请勿随意删除）。
+5. 若弹出 Windows 防火墙提示，请勾选「专用网络」并允许访问；没弹窗但其它设备访问不到时，可用管理员命令行放行端口：
+   ```bat
+   netsh advfirewall firewall add rule name="LanCast 5678" dir=in action=allow protocol=TCP localport=5678
+   ```
+6. 查看本机 IP（`ipconfig`），在同一个局域网内的电脑、手机、平板浏览器打开：
+   - 观看页：`http://<本机IP>:5678/`
+   - 后台管理：`http://<本机IP>:5678/admin`
+7. 停止服务：双击 `stop_lancast.vbs`（或关闭 `start.bat` 打开的控制台窗口）。
+8. 开机自启（可选）：按 `Win+R` 输入 `shell:startup` 打开启动文件夹，把 `start_lancast.vbs` 的快捷方式放进去即可。
+
+> - 改端口：编辑 `start_lancast.vbs` 里的 `--port 5678`（同时放行新端口）。
+> - 移动程序目录后，`lancast.db` 也一起带走即可保留原有设置与密码。
+> - Windows 端**暂不支持共享本机声音**（后台「是否共享本机声音」显示不可用），不影响画面共享。
+
+### 3. Linux 安装（银河麒麟 V10 SP1 / Ubuntu / Debian 等）
+
+**系统要求**：x86_64 或 aarch64（ARM64），glibc ≥ 2.28，当前登录的是 **X11 图形桌面**（银河麒麟 V10 SP1 默认即为 X11；纯 Wayland 会话可能无法抓取完整屏幕，请在登录界面切换为 X11/Xorg 会话），并能访问本机 X 显示（`DISPLAY=:0`）。仅通过 SSH 登录、没有图形会话时无法抓屏。
+
+**运行依赖**（桌面系统一般已自带 X11；声音可选）：
+
+```bash
+# Debian / Ubuntu / 银河麒麟（apt 系）
+sudo apt update
+sudo apt install -y libx11-6 libxfixes3          # X11 抓屏与指针（libXfixes 可选，缺失时只是不显示指针）
+sudo apt install -y pulseaudio-utils ffmpeg      # 可选：共享系统声音（ffmpeg 需带 libmp3lame）
+```
+
+1. 上传并解压安装包：
+   ```bash
+   tar -xzf lancast-linux-amd64.tar.gz      # x86_64 用 amd64；ARM 用 lancast-linux-arm64.tar.gz
+   cd lancast-linux-amd64
+   ```
+2. 校验并确认可执行文件：
+   ```bash
+   sha256sum -c lancast-server.sha256
+   file lancast-server                       # 应显示 ELF 64-bit LSB executable, ARM aarch64 或 x86-64
+   ```
+3. 启动服务：
+   ```bash
+   bash start.sh                             # 前台运行并打印观看地址/后台地址（Ctrl+C 或另开终端执行 stop.sh 停止）
+   # 或后台常驻（关闭终端不退出）：
+   nohup ./lancast-server --port 5678 > lancast.log 2>&1 &
+   ```
+   首次启动会在当前目录自动生成 `lancast.db`；`bash start.sh` 会优先使用同目录已编译好的 `lancast-server`。
+4. 放行防火墙 5678 端口（按系统实际使用的防火墙选一种）：
+   ```bash
+   sudo ufw allow 5678/tcp                                                   # Ubuntu / Debian（ufw）
+   sudo firewall-cmd --permanent --add-port=5678/tcp && sudo firewall-cmd --reload   # firewalld / 麒麟部分版本
+   ```
+   银河麒麟若开启了「安全中心 → 防火墙」，也在图形界面里放行 TCP 5678。
+5. 在同一局域网的 Windows / 手机 / 平板浏览器打开：
+   - 观看页：`http://<本机IP>:5678/`
+   - 后台管理：`http://<本机IP>:5678/admin`
+6. 停止服务：
+   ```bash
+   bash stop.sh                              # 读取 lancast.pid 校验进程后停止
+   ```
+7. 开机自启（可选，systemd）：把目录放到 `/opt/lancast`，新建 `/etc/systemd/system/lancast.service`（把 `User` 和 `XAUTHORITY` 换成实际登录桌面的用户）：
+   ```ini
+   [Unit]
+   Description=LanCast screen sharing server
+   After=network.target graphical.target
+
+   [Service]
+   User=youruser
+   WorkingDirectory=/opt/lancast
+   Environment=DISPLAY=:0
+   Environment=XAUTHORITY=/home/youruser/.Xauthority
+   ExecStart=/opt/lancast/lancast-server --port 5678
+   Restart=on-failure
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+   ```bash
+   sudo systemctl daemon-reload && sudo systemctl enable --now lancast
+   ```
+   > systemd 服务必须运行在有桌面会话的用户下并带上 `DISPLAY`/`XAUTHORITY`；如果启动后抓屏报错，先确认桌面用户已登录且 X11 会话正常。
+
+### 4. 首次登录与配置
+
+1. 浏览器打开 `http://<本机IP>:5678/admin`，默认账号 **`admin`**，默认密码 **`kaysar123`**；
+2. 登录后第一时间在「修改后台密码」里改成自己的密码；
+3. 常用设置（保存即生效，无需重启）：
+   - **访问码**：开启后观看地址需带 `?k=访问码`，防止同局域网未授权的人观看；
+   - **清晰度 / 帧率 / JPEG 画质**：按网络情况调整，卡顿就调小；
+   - **是否共享本机声音**：Linux 需 PulseAudio + ffmpeg，Windows 暂不支持；
+   - **投屏来源**：整屏共享，或指定某个程序窗口；
+   - **开始 / 暂停 / 停止共享**：状态会保存，重启后保持。
+
+### 5. 验证安装是否成功
+
+```bash
+curl -s http://127.0.0.1:5678/api/v1/info
+```
+
+返回 JSON 中包含 `"name":"LanCast"`、`"version":"1.0.0"` 即服务正常；再从同局域网另一台设备的浏览器打开 `http://<本机IP>:5678/`，能看到实时画面即安装成功。
+
+### 6. 升级与卸载
+
+- **升级**：先停止服务 → 用新版本安装包中的可执行文件替换旧文件（保留 `lancast.db`）→ 重新启动。不要删除 `lancast.db`，否则设置与后台密码会恢复默认。
+- **卸载**：停止服务后直接删除整个程序目录即可，LanCast 不写注册表、不装系统服务（自行添加的开机自启快捷方式 / systemd 服务需一并删除）。
+
+### 7. 安装常见问题
+
+- **打不开页面**：确认服务已启动（启动日志有 `LanCast v1.0.0 已启动` 与访问地址）；确认两台设备在同一局域网；确认防火墙已放行端口；用本机 `http://127.0.0.1:5678/` 先排除网络问题。
+- **提示端口被占用**：换成其它端口启动，例如 `lancast-server.exe --port 5679` / `bash start.sh --port 5679`，并同步放行新端口。
+- **Linux 启动报缺少 X11 / 无法抓屏**：确认在图形桌面会话里运行、`echo $DISPLAY` 有值（通常 `:0`）；SSH 远程执行需在桌面用户的图形会话环境中运行，或加 `--display :0`。
+- **Linux 上没声音 / 声音不可用**：安装 `ffmpeg`（需带 `libmp3lame`）与 `pulseaudio-utils`，用 `pactl list short sources` 确认存在 `*.monitor`；声音不可用不影响画面共享。
+- **后台密码忘了**：停止服务，删除程序目录下的 `lancast.db`（以及 `lancast.db-wal`、`lancast.db-shm`）后重新启动，会恢复默认账号 `admin` / `kaysar123` 与默认设置。
+- **杀毒/安全软件拦截**：Windows 首次运行 exe/vbs 可能在 SmartScreen 或安全软件中询问，确认来源后选择允许/信任。
+
+## 快速开始（源码目录运行）
 
 ```bash
 cd LanCast
