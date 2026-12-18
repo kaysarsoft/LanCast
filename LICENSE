@@ -1,9 +1,9 @@
-屏幕共享（Screen Sharing）源码非商业禁止演绎许可协议 v1.0
-Screen Sharing Source-Available Non-Commercial No-Derivatives License v1.0
+LanCast 源码非商业禁止演绎许可协议 v1.0
+LanCast Source-Available Non-Commercial No-Derivatives License v1.0
 
 版权所有 (c) 2026 kaysarsoft（凯撒）
 Copyright (c) 2026 kaysarsoft (Kai Sa)
-项目地址：https://gitee.com/kaysarsoft/screen-sharing
+项目地址：https://gitee.com/kaysarsoft/LanCast
 保留所有权利 (ALL RIGHTS RESERVED)
 
 ================================================================
@@ -21,7 +21,7 @@ by the copyright owner.
 
 一、定义
 
-1. “本软件”指本仓库（https://gitee.com/kaysarsoft/screen-sharing）
+1. “本软件”指本仓库（https://gitee.com/kaysarsoft/LanCast）
    中的全部内容，包括但不限于源代码、文档、脚本、页面、配置示例、
    资源文件及其编译产物、后续更新版本。
 2. “商业使用”指以直接或间接获取经济利益为目的的使用，包括但不限于
