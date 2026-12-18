@@ -31,6 +31,7 @@
   .sep { width: 1px; height: 16px; background: rgba(255,255,255,.12); margin: 0 4px; }
   #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
     flex-direction: column; gap: 14px; background: rgba(6,8,11,.72); z-index: 9; text-align: center; padding: 24px; }
+  #overlay.solid { background: #0b0d10; }
   #overlay.show { display: flex; }
   .spinner { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255,255,255,.15);
     border-top-color: #5ab0ff; animation: spin .9s linear infinite; }
@@ -73,31 +74,52 @@
   var btnFs = document.getElementById("btn-fs");
 
   var paused = false, actual = false, retryTimer = null, firstFrame = true, hideTimer = null;
-  var polling = false, failCount = 0;
+  var polling = false, failCount = 0, serverState = "running";
 
   function q() { return TOKEN ? ("?k=" + encodeURIComponent(TOKEN)) : ""; }
   function api(path) { return path + q(); }
   function streamUrl() { return "stream" + q() + (q() ? "&" : "?") + "t=" + Date.now(); }
 
-  function setOverlay(show, title, sub, spin) {
+  function setOverlay(show, title, sub, spin, solid) {
     overlay.classList.toggle("show", !!show);
+    overlay.classList.toggle("solid", !!show && !!solid);
     if (title) ovTitle.textContent = title;
     if (sub) ovSub.textContent = sub;
     overlay.querySelector(".spinner").style.display = spin === false ? "none" : "";
   }
 
+  // 服务端共享状态提示（后台暂停/停止共享时）：返回 true 表示当前不在正常直播状态
+  function serverOverlay() {
+    if (paused) return true;
+    if (serverState === "paused") {
+      setOverlay(true, "共享已暂停", "管理员已暂停共享，恢复后将自动继续播放", false, true);
+      dot.className = "dot warn"; stat.textContent = "共享已暂停";
+      return true;
+    }
+    if (serverState === "stopped") {
+      setOverlay(true, "共享已停止", "管理员已停止共享，等待重新开始…", false, true);
+      dot.className = "dot bad"; stat.textContent = "共享已停止";
+      return true;
+    }
+    return false;
+  }
+
   function connect() {
     clearTimeout(retryTimer);
+    if (paused) return;
+    if (serverOverlay()) return; // 暂停/停止期间不连接视频流
     setOverlay(true, firstFrame ? "正在连接…" : "正在重新连接…", "正在等待本机画面", true);
     img.src = streamUrl();
   }
 
   img.addEventListener("load", function () {
     firstFrame = false;
+    if (paused || serverOverlay()) return;
     setOverlay(false);
   });
   img.addEventListener("error", function () {
     if (paused) return;
+    if (serverOverlay()) return; // 暂停/停止引起的流断开不显示“连接中断”
     dot.className = "dot bad";
     stat.textContent = "连接中断";
     setOverlay(true, "连接中断", "正在尝试重连本机共享…", true);
@@ -105,19 +127,38 @@
     retryTimer = setTimeout(connect, 1500);
   });
 
+  function updateServerState(st) {
+    st = (st === "paused" || st === "stopped") ? st : "running";
+    var prev = serverState;
+    serverState = st;
+    if (st === "running") {
+      if (prev !== "running" && !paused) {
+        failCount = 0;
+        connect();
+      }
+      return;
+    }
+    if (!paused) serverOverlay();
+  }
+
   function togglePause() {
     paused = !paused;
     document.body.classList.toggle("paused", paused);
     btnPause.classList.toggle("on", paused);
     btnPause.textContent = paused ? "继续" : "暂停";
     if (paused) {
+      clearTimeout(retryTimer);
       img.removeAttribute("src");
-      setOverlay(true, "已暂停", "点击“继续”重新连接画面", false);
+      setOverlay(true, "已暂停", "点击“继续”重新连接画面", false, true);
       dot.className = "dot warn"; stat.textContent = "已暂停";
     } else {
-      setOverlay(true, "正在连接…", "正在等待本机画面", true);
-      connect();
-      setTimeout(poll, 600);
+      failCount = 0;
+      if (serverState === "running") {
+        setOverlay(true, "正在连接…", "正在等待本机画面", true);
+        connect();
+      } else {
+        serverOverlay();
+      }
     }
   }
 
@@ -157,17 +198,19 @@
   document.addEventListener("touchstart", poke, { passive: true });
   poke();
 
-  // 轮询服务端状态：显示帧率与状态，服务端异常/重启后自动重连画面
+  // 轮询服务端状态：同步后台共享状态（暂停/停止提示），显示帧率，异常/重启后自动重连画面
   function poll() {
     if (polling) return;
     polling = true;
     (function tick() {
-      if (paused) { polling = false; return; }
       fetch(api("api/stats"), { cache: "no-store" }).then(function (r) {
         if (!r.ok) throw new Error("http " + r.status);
         return r.json();
       }).then(function (s) {
         failCount = 0;
+        if (typeof s.sharing_state === "string") updateServerState(s.sharing_state);
+        if (paused) return;
+        if (serverState !== "running") { serverOverlay(); return; }
         if (s.alive_age > 4) {
           dot.className = "dot bad"; stat.textContent = "本机抓屏异常";
         } else if (s.age < 2.5) {
@@ -177,15 +220,17 @@
         }
       }).catch(function () {
         failCount += 1;
+        if (paused) return;
+        if (serverState !== "running") return; // 保持暂停/停止提示
         dot.className = "dot bad"; stat.textContent = "连接中断";
-        if (failCount >= 3) { failCount = 0; if (!paused) connect(); }
+        if (failCount >= 3) { failCount = 0; connect(); }
       }).finally(function () { setTimeout(tick, 1500); });
     })();
   }
 
   document.addEventListener("fullscreenchange", poke);
   connect();
-  setTimeout(poll, 800);
+  setTimeout(poll, 200);
 })();
 </script>
 </body>

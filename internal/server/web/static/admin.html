@@ -49,6 +49,14 @@
   .btn.primary:hover { background: #26b06c; }
   .btn.block { width: 100%; padding: 10px; margin-top: 6px; }
   .btn.small { padding: 5px 10px; font-size: 12px; }
+  .btn.danger { background: rgba(239,83,80,.14); border-color: rgba(239,83,80,.4); color: #ff8a80; }
+  .btn.danger:hover { background: rgba(239,83,80,.24); }
+  .sharing-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .pill { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 1.5; }
+  .pill.running { background: rgba(53,208,127,.14); color: #7be3ab; }
+  .pill.paused { background: rgba(245,184,61,.14); color: #f5c96a; }
+  .pill.stopped { background: rgba(239,83,80,.14); color: #ff8a80; }
+  .sharing-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
   .msg { min-height: 18px; margin-top: 10px; font-size: 12.5px; color: #7be3ab; }
   .msg.err { color: #ff8a80; }
   .msg.ok { color: #7be3ab; }
@@ -122,6 +130,21 @@
   </header>
 
   <main class="grid">
+    <section class="card">
+      <h2>共享控制</h2>
+      <div class="sharing-head">
+        <span class="pill running" id="sh-pill">运行中</span>
+        <span class="muted small" id="sh-desc">正在实时抓取并共享画面</span>
+      </div>
+      <div class="sharing-actions">
+        <button class="btn primary" id="btn-share-start" type="button">开始共享</button>
+        <button class="btn" id="btn-share-pause" type="button">暂停共享</button>
+        <button class="btn danger" id="btn-share-stop" type="button">停止共享</button>
+      </div>
+      <div class="msg" id="sh-msg"></div>
+      <p class="hint">立即生效，无需重启。暂停共享时画面停止更新，观看端显示“共享已暂停”；停止共享时断开视频流，观看端显示“共享已停止”；点击“开始共享”可从暂停/停止状态恢复。重启服务后默认回到运行中。</p>
+    </section>
+
     <section class="card">
       <h2>画面与清晰度</h2>
       <label class="field"><span>帧率上限（1–60）</span><input id="f-fps" type="number" min="1" max="60" step="1"></label>
@@ -208,7 +231,7 @@
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var loginView = $("login-view"), appView = $("app-view");
-  var state = { cfg: null, windows: [] };
+  var state = { cfg: null, windows: [], sharing: "running" };
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (ch) {
@@ -414,11 +437,57 @@
     loadLogs();
   };
 
+  // ---------------- 共享控制（开始 / 暂停 / 停止） ----------------
+  var SHARE_TEXT = {
+    running: ["运行中", "正在实时抓取并共享画面"],
+    paused: ["已暂停", "画面已停止更新，观看端显示“共享已暂停”"],
+    stopped: ["已停止", "视频流已断开，观看端显示“共享已停止”"]
+  };
+
+  function updateSharingUI(st) {
+    var s = SHARE_TEXT[st] ? st : "running";
+    state.sharing = s;
+    var pill = $("sh-pill");
+    pill.className = "pill " + s;
+    pill.textContent = SHARE_TEXT[s][0];
+    $("sh-desc").textContent = SHARE_TEXT[s][1];
+    $("btn-share-start").disabled = s === "running";
+    $("btn-share-pause").disabled = s !== "running";
+    $("btn-share-stop").disabled = s === "stopped";
+  }
+
+  async function sharingAction(action, label) {
+    var msg = $("sh-msg");
+    msg.className = "msg";
+    msg.textContent = "";
+    var btns = [$("btn-share-start"), $("btn-share-pause"), $("btn-share-stop")];
+    btns.forEach(function (b) { b.disabled = true; });
+    var r = await api("/api/admin/sharing/" + action, { method: "POST" });
+    if (r.status === 401) { showLogin("登录已过期，请重新登录"); return; }
+    if (!r.ok || !r.body || !r.body.ok) {
+      btns.forEach(function (b) { b.disabled = false; });
+      updateSharingUI(state.sharing);
+      msg.className = "msg err";
+      msg.textContent = "操作失败：" + ((r.body && r.body.error) || ("HTTP " + r.status));
+      return;
+    }
+    updateSharingUI(r.body.sharing_state);
+    msg.className = "msg ok";
+    msg.textContent = "已" + label;
+    loadStats();
+    loadLogs();
+  }
+
+  $("btn-share-start").onclick = function () { sharingAction("start", "开始共享"); };
+  $("btn-share-pause").onclick = function () { sharingAction("pause", "暂停共享"); };
+  $("btn-share-stop").onclick = function () { sharingAction("stop", "停止共享"); };
+
   // ---------------- 运行状态 ----------------
   async function loadStats() {
     var r = await api("/api/admin/stats");
     if (!r.ok || !r.body) return;
     var s = r.body;
+    updateSharingUI(s.sharing_state || "running");
     $("st-size").textContent = s.width + "×" + s.height;
     $("st-fps").textContent = (s.fps || 0).toFixed(1) + " fps（上限 " + s.target_fps + "）";
     $("st-clients").textContent = s.clients + " 人";

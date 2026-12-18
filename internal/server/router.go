@@ -47,6 +47,10 @@ func NewRouter(hub *capture.Hub, sw, sh int, started time.Time, stop <-chan stru
 	admin.GET("/logs", handles.AdminLogs)
 	admin.POST("/password", handles.AdminPassword)
 	admin.GET("/sources", handles.Sources)
+	admin.GET("/sharing", handles.AdminSharing)
+	admin.POST("/sharing/start", handles.AdminSharingStart)
+	admin.POST("/sharing/pause", handles.AdminSharingPause)
+	admin.POST("/sharing/stop", handles.AdminSharingStop)
 
 	// 兼容旧地址 /api/config（同样需要后台登录）
 	r.GET("/api/config", middlewares.AdminAuth(), handles.AdminConfig)
@@ -69,6 +73,10 @@ func NewRouter(hub *capture.Hub, sw, sh int, started time.Time, stop <-chan stru
 	v1Admin.GET("/logs", handles.AdminLogs)
 	v1Admin.POST("/password", handles.AdminPassword)
 	v1Admin.GET("/sources", handles.Sources)
+	v1Admin.GET("/sharing", handles.AdminSharing)
+	v1Admin.POST("/sharing/start", handles.AdminSharingStart)
+	v1Admin.POST("/sharing/pause", handles.AdminSharingPause)
+	v1Admin.POST("/sharing/stop", handles.AdminSharingStop)
 
 	r.NoRoute(handles.NotFound)
 	r.NoMethod(handles.MethodNotAllowed)

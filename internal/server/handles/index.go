@@ -43,6 +43,7 @@ func Info(c *gin.Context) {
 		"api_version":          "v1",
 		"mode":                 "multi-terminal",
 		"protocol":             "mjpeg",
+		"sharing_state":        hubRef().State(),
 		"access_code_required": cfg.Token != "",
 		"auth":                 []string{"cookie", "bearer"},
 		"size":                 gin.H{"width": ow, "height": oh, "source_width": sw, "source_height": sh},

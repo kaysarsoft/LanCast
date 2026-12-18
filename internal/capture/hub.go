@@ -6,18 +6,30 @@ import (
 	"time"
 )
 
+// 共享运行状态：由后台「开始共享 / 暂停共享 / 停止共享」控制。
+const (
+	StateRunning = "running"
+	StatePaused  = "paused"
+	StateStopped = "stopped"
+)
+
+func validState(s string) bool {
+	return s == StateRunning || s == StatePaused || s == StateStopped
+}
+
 // Hub 是帧分发中心：抓屏协程发布最新一帧，所有 HTTP 观看协程共享读取。
 type Hub struct {
-	mu       sync.Mutex
-	seq      uint64
-	jpeg     []byte
-	ts       time.Time // 最近一次发布新帧的时间
-	aliveTs  time.Time // 抓屏协程最近一次正常工作的时刻（画面静止时也会更新）
-	clients  int
-	stamps   []time.Time // 最近若干帧的时间戳，用于估算实际帧率
-	encodeMS float64
-	total    uint64
-	notifyCh chan struct{} // 状态变化（新帧/观看者进出）时 close 并换新的，用来唤醒等待者
+	mu           sync.Mutex
+	seq          uint64
+	jpeg         []byte
+	ts           time.Time // 最近一次发布新帧的时间
+	aliveTs      time.Time // 抓屏协程最近一次正常工作的时刻（画面静止时也会更新）
+	clients      int
+	stamps       []time.Time // 最近若干帧的时间戳，用于估算实际帧率
+	encodeMS     float64
+	total        uint64
+	sharingState string        // running / paused / stopped
+	notifyCh     chan struct{} // 状态变化（新帧/观看者进出/共享状态）时 close 并换新的，用来唤醒等待者
 
 	// 最近一帧的源尺寸与输出尺寸（全屏或指定窗口模式下可能不同）
 	srcW, srcH int
@@ -25,7 +37,70 @@ type Hub struct {
 }
 
 func NewHub() *Hub {
-	return &Hub{notifyCh: make(chan struct{}), aliveTs: time.Now()}
+	return &Hub{notifyCh: make(chan struct{}), aliveTs: time.Now(), sharingState: StateRunning}
+}
+
+// State 返回当前共享状态（running / paused / stopped）。
+func (h *Hub) State() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.sharingState
+}
+
+// SetState 修改共享状态并唤醒抓屏协程、流协程与状态查询；返回是否发生了变化。
+func (h *Hub) SetState(state string) bool {
+	if !validState(state) {
+		return false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.sharingState == state {
+		return false
+	}
+	h.sharingState = state
+	h.aliveTs = time.Now()
+	if state != StateRunning {
+		// 暂停/停止后不再保留旧画面，避免新接入的观看端拿到暂停前的缓存帧
+		h.jpeg = nil
+		h.stamps = nil
+		h.encodeMS = 0
+	}
+	h.signalLocked()
+	return true
+}
+
+// WaitRunning 在共享被暂停/停止时阻塞等待恢复运行；期间定期刷新存活时间。
+// 返回 true 表示收到进程停止信号。
+func (h *Hub) WaitRunning(stop <-chan struct{}) bool {
+	for {
+		h.mu.Lock()
+		if h.sharingState == StateRunning {
+			h.mu.Unlock()
+			return false
+		}
+		ch := h.notifyCh
+		h.mu.Unlock()
+		timer := time.NewTimer(time.Second)
+		select {
+		case <-ch:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		case <-timer.C:
+			h.Alive()
+		case <-stop:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			return true
+		}
+	}
 }
 
 func (h *Hub) signalLocked() {
@@ -37,6 +112,11 @@ func (h *Hub) signalLocked() {
 func (h *Hub) Publish(jpg []byte, encodeDur time.Duration, sw, sh, ow, oh int) {
 	now := time.Now()
 	h.mu.Lock()
+	if h.sharingState != StateRunning {
+		// 抓屏过程中被暂停/停止：丢弃在途帧，确保暂停/停止后不再发布新画面
+		h.mu.Unlock()
+		return
+	}
 	h.seq++
 	h.total++
 	h.jpeg = jpg
@@ -141,6 +221,7 @@ func (h *Hub) fpsLocked() float64 {
 // Stats 是 /api/stats 返回的结构。
 type Stats struct {
 	Version      string  `json:"version"`
+	SharingState string  `json:"sharing_state"` // running / paused / stopped
 	Width        int     `json:"width"`
 	Height       int     `json:"height"`
 	SourceWidth  int     `json:"source_width"`
@@ -161,12 +242,13 @@ func (h *Hub) Snapshot() Stats {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	st := Stats{
-		Seq:      h.seq,
-		Clients:  h.clients,
-		FPS:      round1(h.fpsLocked()),
-		EncodeMS: round1(h.encodeMS),
-		Age:      999,
-		AliveAge: 999,
+		SharingState: h.sharingState,
+		Seq:          h.seq,
+		Clients:      h.clients,
+		FPS:          round1(h.fpsLocked()),
+		EncodeMS:     round1(h.encodeMS),
+		Age:          999,
+		AliveAge:     999,
 	}
 	if !h.ts.IsZero() {
 		st.Age = round3(now.Sub(h.ts).Seconds())

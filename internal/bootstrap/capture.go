@@ -36,6 +36,19 @@ func captureLoop(cap *capture.Capture, hub *capture.Hub, stop <-chan struct{}) {
 		default:
 		}
 
+		// 共享被后台暂停/停止：不抓屏不编码，等待恢复运行
+		if hub.State() != capture.StateRunning {
+			hub.Alive()
+			if hub.WaitRunning(stop) {
+				return
+			}
+			hasLast = false
+			lastSource = ""
+			lastRaw = lastRaw[:0]
+			lastChange = time.Now()
+			continue
+		}
+
 		// 没有观看者：不抓屏不编码，等有人接入再继续
 		if !hub.HasClients() {
 			got, stopped := hub.IdleWait(stop, 400*time.Millisecond)
@@ -50,6 +63,7 @@ func captureLoop(cap *capture.Capture, hub *capture.Hub, stop <-chan struct{}) {
 			lastSource = ""
 			lastRaw = lastRaw[:0]
 			lastChange = time.Now()
+			continue
 		}
 
 		tick := time.Now()

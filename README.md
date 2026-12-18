@@ -23,7 +23,7 @@
 ```
 
 - **观看端 Web**：`/` 是自适应观看页（`viewport` + 移动端媒体查询），Windows Edge/Chrome、手机、平板浏览器都能直接打开；`/stream` 为 `multipart/x-mixed-replace` 的 MJPEG 实时流。一个抓屏协程编码一帧，`hub` 同时广播给所有在线观看端。
-- **管理端 Web**：`/admin` 独立后台页面（账号登录、访问码开关/内容、清晰度/画质/帧率/指针、投屏来源（整屏或指定程序窗口）、运行状态、最近操作、修改密码）。
+- **管理端 Web**：`/admin` 独立后台页面（账号登录、开始/暂停/停止共享、访问码开关/内容、清晰度/画质/帧率/指针、投屏来源（整屏或指定程序窗口）、运行状态、最近操作、修改密码）。
 - **原生 / 第三方客户端**：统一走 `/api/v1/*`；`GET /api/v1/info` 无需登录即可发现能力与端点；观看访问码可用 `?k=`、`X-Share-Token` 或 `Authorization: Bearer <访问码>`；后台登录返回 `token`（同时下发 Cookie），后续用 `Authorization: Bearer <token>` 即可，不依赖浏览器 Cookie。
 - **向后兼容**：旧地址 `/api/stats`、`/api/admin/*`、`/api/config` 全部保留；客户端可逐步迁移到 `/api/v1`。
 
@@ -104,6 +104,7 @@ bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动�
 
 | 功能         | 说明                                                        |
 | ---------- | --------------------------------------------------------- |
+| 共享控制       | **开始共享 / 暂停共享 / 停止共享**：暂停时停止抓屏，观看端显示“共享已暂停”；停止时断开视频流，观看端显示“共享已停止”；重新开始后自动恢复。重启服务后默认回到运行中 |
 | 访问码开关      | 启用后观看地址必须带访问码；关闭后局域网内知道地址即可观看                             |
 | 访问码内容      | 自定义（1~32 位、不含空白），留空保存自动生成 6 位随机码；「随机」按钮可现场生成              |
 | 清晰度 / 输出宽度 | 原始分辨率(2160×1440) / 1920 / 1600 / 1440 / 1280 / 1024 / 800 |
@@ -137,12 +138,22 @@ bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动�
 | `GET /api/admin/logs`（v1 同）                       | 后台会话       | 最近 12 条操作日志（`logs` 表）                                       |
 | `POST /api/admin/password`（v1 同）                  | 后台会话       | `{old_password,new_password}` 修改密码并踢其它会话                    |
 | `GET /api/admin/sources`（v1 同）                    | 后台会话       | 当前投屏来源（`source_mode`/`window_id`）与可抓取的窗口列表（`windows`）        |
+| `GET /api/admin/sharing`（v1 同）                    | 后台会话       | 当前共享状态（`sharing_state`: `running` / `paused` / `stopped`）       |
+| `POST /api/admin/sharing/start`（v1 同）             | 后台会话       | 开始/恢复共享                                                   |
+| `POST /api/admin/sharing/pause`（v1 同）             | 后台会话       | 暂停共享（观看端显示“共享已暂停”）                                       |
+| `POST /api/admin/sharing/stop`（v1 同）              | 后台会话       | 停止共享（观看端显示“共享已停止”，视频流断开）                               |
 | `GET/PUT/POST /api/config`                        | 后台会话       | 兼容旧地址，行为同 `/api/admin/config`                               |
 
 鉴权方式：
 
 - **观看访问码**：`?k=<访问码>`、请求头 `X-Share-Token: <访问码>` 或 `Authorization: Bearer <访问码>`（当访问码为空时全部放行）。
 - **后台会话**：浏览器 Cookie `ss_admin`，或请求头 `Authorization: Bearer <登录返回的 token / 会话 ID>`。
+
+共享状态（`sharing_state`）会同时出现在 `/api/stats`、`/api/admin/stats` 与 `/api/v1/info`：
+
+- `running`：运行中，正常抓屏推流。
+- `paused`：已暂停，停止抓屏但保持观看端连接；观看页显示“共享已暂停”，恢复后自动继续。
+- `stopped`：已停止，拒绝新的 `/stream` 连接（HTTP 503）并断开已有流；观看页显示“共享已停止”，点击后台「开始共享」后自动恢复。
 
 ```bash
 # 登录并把返回的 token 存到变量（原生客户端用 Bearer；浏览器自动用 Cookie）
@@ -158,6 +169,11 @@ curl -s -X PUT http://127.0.0.1:5678/api/v1/admin/config \
 curl -s -X PUT http://127.0.0.1:5678/api/v1/admin/config \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"source_mode":"window","window_id":"0x4e00004"}'
+
+# 暂停 / 停止 / 开始共享（后台会话）
+curl -s -X POST http://127.0.0.1:5678/api/v1/admin/sharing/pause -H "Authorization: Bearer $TOKEN"
+curl -s -X POST http://127.0.0.1:5678/api/v1/admin/sharing/stop  -H "Authorization: Bearer $TOKEN"
+curl -s -X POST http://127.0.0.1:5678/api/v1/admin/sharing/start -H "Authorization: Bearer $TOKEN"
 
 # 观看端原生客户端：带 Bearer 访问码读状态 / 拉流
 curl -s http://127.0.0.1:5678/api/v1/stats -H 'Authorization: Bearer abc123'
