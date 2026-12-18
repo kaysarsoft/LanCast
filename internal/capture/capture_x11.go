@@ -58,23 +58,29 @@ static int x_screen_size(Display *dpy, int *w, int *h) {
 
 static Window x_root(Display *dpy) { return DefaultRootWindow(dpy); }
 
-// 抓取根窗口一帧，返回 malloc 出来的 BGRX 像素缓冲（调用方 free）
-static int x_grab(Display *dpy, Window root, int w, int h, unsigned char **out, int *out_len, int *out_bpl) {
+// 抓取根窗口一帧，直接拷贝到调用方提供的缓冲（避免每帧 malloc/free 并由 Go 再次拷贝）。
+// dst_cap 为缓冲容量：成功返回 1；抓取失败返回 0；缓冲不足时把所需字节数写入 *out_len 并返回 -1。
+static int x_grab_into(Display *dpy, Window root, int w, int h,
+                       unsigned char *dst, int dst_cap, int *out_len, int *out_bpl) {
 	XImage *img = XGetImage(dpy, root, 0, 0, (unsigned)w, (unsigned)h, AllPlanes, ZPixmap);
 	if (!img) return 0;
-	int len = img->bytes_per_line * img->height;
-	unsigned char *buf = (unsigned char *)malloc((size_t)len);
-	if (!buf) { XDestroyImage(img); return 0; }
-	memcpy(buf, img->data, (size_t)len);
-	*out = buf; *out_len = len; *out_bpl = img->bytes_per_line;
+	int bpl = img->bytes_per_line;
+	int len = bpl * img->height;
+	*out_len = len;
+	*out_bpl = bpl;
+	if (!dst || dst_cap < len) {
+		XDestroyImage(img);
+		return -1;
+	}
+	memcpy(dst, img->data, (size_t)len);
 	XDestroyImage(img);
 	return 1;
 }
 
-// 抓取指定窗口一帧（窗口内容本身，不要求窗口在最前面）。返回 malloc 出来的 BGRX 缓冲（调用方 free）。
-// 同时通过 x,y 返回窗口左上角的屏幕坐标，w/h 为窗口当前尺寸。
-static int x_grab_win(Display *dpy, Window win, int *x, int *y, int *w, int *h,
-                      unsigned char **out, int *out_len, int *out_bpl) {
+// 抓取指定窗口一帧（窗口内容本身，不要求窗口在最前面），直接拷贝到调用方提供的缓冲。
+// 通过 x,y 返回窗口左上角的屏幕坐标，w/h 返回窗口当前尺寸；返回值含义同 x_grab_into。
+static int x_grab_win_into(Display *dpy, Window win, int *x, int *y, int *w, int *h,
+                           unsigned char *dst, int dst_cap, int *out_len, int *out_bpl) {
 	XWindowAttributes attr;
 	if (!XGetWindowAttributes(dpy, win, &attr)) return 0;
 	if (attr.map_state != IsViewable || attr.width <= 0 || attr.height <= 0) return 0;
@@ -83,12 +89,19 @@ static int x_grab_win(Display *dpy, Window win, int *x, int *y, int *w, int *h,
 	XTranslateCoordinates(dpy, win, DefaultRootWindow(dpy), 0, 0, &rx, &ry, &child);
 	XImage *img = XGetImage(dpy, win, 0, 0, (unsigned)attr.width, (unsigned)attr.height, AllPlanes, ZPixmap);
 	if (!img) return 0;
-	int len = img->bytes_per_line * img->height;
-	unsigned char *buf = (unsigned char *)malloc((size_t)len);
-	if (!buf) { XDestroyImage(img); return 0; }
-	memcpy(buf, img->data, (size_t)len);
-	*x = rx; *y = ry; *w = img->width; *h = img->height;
-	*out = buf; *out_len = len; *out_bpl = img->bytes_per_line;
+	int bpl = img->bytes_per_line;
+	int len = bpl * img->height;
+	*x = rx;
+	*y = ry;
+	*w = img->width;
+	*h = img->height;
+	*out_len = len;
+	*out_bpl = bpl;
+	if (!dst || dst_cap < len) {
+		XDestroyImage(img);
+		return -1;
+	}
+	memcpy(dst, img->data, (size_t)len);
 	XDestroyImage(img);
 	return 1;
 }
@@ -361,19 +374,27 @@ func OpenCapture(display string) (*Capture, error) {
 // Grab 抓取一帧全屏画面。返回的切片在下次 Grab 前有效（内部复用缓冲区）。
 // 像素布局为 BGRX（每像素 4 字节），bpl 为每行字节数。
 func (c *Capture) Grab() (data []byte, bpl int, ok bool) {
-	var out *C.uchar
-	var n, b C.int
-	if C.x_grab(c.dpy, c.root, C.int(c.W), C.int(c.H), &out, &n, &b) == 0 {
-		return nil, 0, false
+	if cap(c.buf) < c.W*c.H*4 {
+		c.buf = make([]byte, c.W*c.H*4)
 	}
-	if cap(c.buf) < int(n) {
-		c.buf = make([]byte, n)
-	} else {
-		c.buf = c.buf[:n]
+	for attempt := 0; attempt < 3; attempt++ {
+		var n, b C.int
+		r := C.x_grab_into(c.dpy, c.root, C.int(c.W), C.int(c.H),
+			(*C.uchar)(unsafe.Pointer(&c.buf[0])), C.int(cap(c.buf)), &n, &b)
+		switch {
+		case r == 0:
+			return nil, 0, false
+		case r > 0:
+			c.buf = c.buf[:int(n)]
+			return c.buf, int(b), true
+		default: // r < 0：缓冲不足（每行可能有对齐填充），按实际所需长度扩容后重试
+			if int(n) <= cap(c.buf) {
+				return nil, 0, false
+			}
+			c.buf = make([]byte, int(n))
+		}
 	}
-	copy(c.buf, unsafe.Slice((*byte)(unsafe.Pointer(out)), int(n)))
-	C.free(unsafe.Pointer(out))
-	return c.buf, int(b), true
+	return nil, 0, false
 }
 
 // GrabWindow 抓取指定窗口的一帧（直接取窗口内容，不要求窗口在最前面、不被遮挡）。
@@ -382,19 +403,28 @@ func (c *Capture) GrabWindow(id uint64) (data []byte, bpl, w, h, wx, wy int, ok 
 	if id == 0 {
 		return nil, 0, 0, 0, 0, 0, false
 	}
-	var x, y, sw, sh, n, b C.int
-	var out *C.uchar
-	if C.x_grab_win(c.dpy, C.Window(id), &x, &y, &sw, &sh, &out, &n, &b) == 0 {
-		return nil, 0, 0, 0, 0, 0, false
+	// 先按屏幕大小预留缓冲；窗口更大时 C 侧返回 -1 并给出所需长度，再扩容重试
+	if cap(c.buf) < c.W*c.H*4 {
+		c.buf = make([]byte, c.W*c.H*4)
 	}
-	if cap(c.buf) < int(n) {
-		c.buf = make([]byte, n)
-	} else {
-		c.buf = c.buf[:n]
+	for attempt := 0; attempt < 3; attempt++ {
+		var x, y, sw, sh, n, b C.int
+		r := C.x_grab_win_into(c.dpy, C.Window(id), &x, &y, &sw, &sh,
+			(*C.uchar)(unsafe.Pointer(&c.buf[0])), C.int(cap(c.buf)), &n, &b)
+		switch {
+		case r == 0:
+			return nil, 0, 0, 0, 0, 0, false
+		case r > 0:
+			c.buf = c.buf[:int(n)]
+			return c.buf, int(b), int(sw), int(sh), int(x), int(y), true
+		default: // r < 0：缓冲不足，按实际所需长度扩容后重试
+			if int(n) <= cap(c.buf) {
+				return nil, 0, 0, 0, 0, 0, false
+			}
+			c.buf = make([]byte, int(n))
+		}
 	}
-	copy(c.buf, unsafe.Slice((*byte)(unsafe.Pointer(out)), int(n)))
-	C.free(unsafe.Pointer(out))
-	return c.buf, int(b), int(sw), int(sh), int(x), int(y), true
+	return nil, 0, 0, 0, 0, 0, false
 }
 
 // ListWindows 枚举当前可投屏的顶层窗口。

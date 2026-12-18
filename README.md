@@ -27,6 +27,7 @@
 - **管理端 Web**：`/admin` 独立后台页面（账号登录、开始/暂停/停止共享、访问码开关/内容、清晰度/画质/帧率/指针、**是否共享本机声音**、投屏来源（整屏或指定程序窗口）、运行状态（含声音共享状态）、**软件版本与自动更新检查**、最近操作、修改密码）。
 - **原生 / 第三方客户端**：统一走 `/api/v1/*`；`GET /api/v1/info` 无需登录即可发现能力与端点；观看访问码可用 `?k=`、`X-Share-Token` 或 `Authorization: Bearer <访问码>`；后台登录返回 `token`（同时下发 Cookie），后续用 `Authorization: Bearer <token>` 即可，不依赖浏览器 Cookie。
 - **向后兼容**：旧地址 `/api/stats`、`/api/admin/*`、`/api/config` 全部保留；客户端可逐步迁移到 `/api/v1`。
+- **性能**：没有观看者或共享暂停/停止时挂起抓屏省 CPU；画面与指针均未变化时跳过编码；渲染器复用输出画布、JPEG 缓冲与双线性缩放预计算表（尺寸不变不重复计算），大画面的缩放与 1:1 像素转换按行并行（最多 4 核）；Windows 复用整屏/窗口 DIB 画布；Linux X11 抓屏直接拷贝进 Go 缓冲（省去每帧一次 C 侧 malloc/memcpy）；观看流复用计时器并按连接非阻塞分发；SQLite 使用 WAL + `synchronous(NORMAL)`，操作日志写入合并到单事务。
 
 ## 目录结构
 
@@ -59,7 +60,7 @@ LanCast/
 │   │   ├── capture_windows.go    Windows 纯 Go GDI 抓屏：BitBlt / PrintWindow / EnumWindows / DrawIconEx
 │   │   ├── capture_stub.go       其它平台占位实现
 │   │   ├── cursor.go             公共类型 Cursor / WindowInfo / ParseWindowID（无构建标签）
-│   │   ├── render.go             双线性缩放、指针叠加、JPEG 编码
+│   │   ├── render.go             双线性缩放（预计算表 + 大画面按行并行）、指针叠加、JPEG 编码（复用画布/缓冲）
 │   │   └── hub.go                帧分发中心（一帧广播给所有观看端）
 │   ├── audio/
 │   │   └── manager.go            本机系统声音采集：PulseAudio monitor 源 → ffmpeg(MP3) → 订阅者广播

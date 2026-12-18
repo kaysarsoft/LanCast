@@ -701,7 +701,7 @@
           </div>
           <pre><code>curl -fsSL "https://gitee.com/kaysarsoft/LanCast/raw/master/install.sh" -o install.sh &amp;&amp; sudo bash install.sh</code></pre>
         </div>
-        <p class="code-note">脚本自动识别架构并从 Release 下载安装包（默认走 GitHub 加速代理，失败自动回退 GitHub 直连与 Gitee），校验 SHA256 后安装到 <code>/opt/lancast</code>，注册 systemd 服务 <code>lancast</code> 并生成管理命令 <code>sudo lancast</code>（安装 / 更新 / 卸载 / 启停 / 状态 / 重置密码 / 日志）。可用环境变量 <code>LANCAST_PORT</code>、<code>LANCAST_USER</code>、<code>LANCAST_DISPLAY</code> 覆盖默认值。</p>
+        <p class="code-note">脚本自动识别架构并从 Release 下载安装包（默认走 GitHub 加速代理，失败自动回退 GitHub 直连与 Gitee），校验 SHA256 后安装到 <code>/opt/lancast</code>，注册 systemd 服务 <code>lancast</code> 并生成管理命令 <code>lancast</code>（任意目录运行即出现管理菜单，与 alist 一致；写操作请加 <code>sudo</code>）。可用环境变量 <code>LANCAST_PORT</code>、<code>LANCAST_USER</code>、<code>LANCAST_DISPLAY</code> 覆盖默认值。</p>
       </div>
     </div>
   </section>

@@ -5,14 +5,26 @@ package handles
 // 共享暂停时保持连接但不发送画面；共享停止时拒绝新连接并断开已有连接。
 
 import (
-	"fmt"
 	"log"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"lancast/internal/capture"
+)
+
+const (
+	// MJPEG 单帧头与保活间隔
+	frameHeaderPrefix = "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: "
+	frameHeaderTail   = "\r\n\r\n"
+	frameSeparator    = "\r\n"
+
+	// keepAliveEvery：没有新画面时每隔这么久补发一帧，顺便探测连接是否还在
+	keepAliveEvery = 1500 * time.Millisecond
+	// streamWaitStep：等待新帧/状态变化时的单次最长阻塞时间
+	streamWaitStep = time.Second
 )
 
 // Stream 输出 multipart/x-mixed-replace 的 MJPEG 流。
@@ -47,6 +59,10 @@ func Stream(c *gin.Context) {
 	stop := stopChRef()
 	var lastSeq uint64
 	var lastSent time.Time
+	// 复用同一个计时器，避免每个等待分支都分配 time.After
+	timer := time.NewTimer(streamWaitStep)
+	defer timer.Stop()
+	var hdr [96]byte
 	for {
 		switch h.State() {
 		case capture.StateStopped:
@@ -54,9 +70,10 @@ func Stream(c *gin.Context) {
 		case capture.StatePaused:
 			// 暂停期间不发送任何画面，等待恢复运行或连接断开
 			_, _, wait := h.Frame()
+			timer.Reset(streamWaitStep)
 			select {
 			case <-wait:
-			case <-time.After(time.Second):
+			case <-timer.C:
 			case <-stop:
 				return
 			case <-ctxDone:
@@ -66,27 +83,29 @@ func Stream(c *gin.Context) {
 		}
 
 		seq, jpg, wait := h.Frame()
-		if jpg != nil {
-			changed := seq != lastSeq
-			// 无新画面时每 1.5 秒补发一帧保活，顺便探测连接是否还在
-			if changed || time.Since(lastSent) >= 1500*time.Millisecond {
-				if _, err := fmt.Fprintf(c.Writer, "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n", len(jpg)); err != nil {
-					return
-				}
-				if _, err := c.Writer.Write(jpg); err != nil {
-					return
-				}
-				if _, err := c.Writer.Write([]byte("\r\n")); err != nil {
-					return
-				}
-				c.Writer.Flush()
-				lastSeq, lastSent = seq, time.Now()
-				continue
+		changed := seq != lastSeq
+		// 无新画面时每 1.5 秒补发一帧保活，顺便探测连接是否还在
+		if jpg != nil && (changed || time.Since(lastSent) >= keepAliveEvery) {
+			b := append(hdr[:0], frameHeaderPrefix...)
+			b = strconv.AppendInt(b, int64(len(jpg)), 10)
+			b = append(b, frameHeaderTail...)
+			if _, err := c.Writer.Write(b); err != nil {
+				return
 			}
+			if _, err := c.Writer.Write(jpg); err != nil {
+				return
+			}
+			if _, err := c.Writer.Write([]byte(frameSeparator)); err != nil {
+				return
+			}
+			c.Writer.Flush()
+			lastSeq, lastSent = seq, time.Now()
+			continue
 		}
+		timer.Reset(streamWaitStep)
 		select {
 		case <-wait:
-		case <-time.After(time.Second):
+		case <-timer.C:
 		case <-stop:
 			return
 		case <-ctxDone:

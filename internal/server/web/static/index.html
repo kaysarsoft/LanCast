@@ -313,6 +313,8 @@
     if (polling) return;
     polling = true;
     (function tick() {
+      // 页面在后台时不轮询状态，切回前台后再恢复，减少无谓请求
+      if (document.hidden) { setTimeout(tick, 3000); return; }
       fetch(api("api/stats"), { cache: "no-store" }).then(function (r) {
         if (!r.ok) throw new Error("http " + r.status);
         return r.json();

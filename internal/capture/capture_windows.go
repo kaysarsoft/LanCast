@@ -144,9 +144,10 @@ func (s *dibSurface) free() {
 
 // Capture 是 Windows 上的抓屏器（非线程安全，只在抓屏协程里使用）。
 type Capture struct {
-	W, H int
-	surf *dibSurface
-	buf  []byte
+	W, H    int
+	surf    *dibSurface // 整屏抓取复用的 DIB 画布
+	winSurf *dibSurface // 指定窗口抓取复用的 DIB 画布（尺寸随窗口变化时重建）
+	buf     []byte
 }
 
 // enableDPIAwareness 让进程按物理像素工作（高 DPI 缩放下抓屏/鼠标坐标才准确）。
@@ -252,11 +253,20 @@ func (c *Capture) GrabWindow(id uint64) (data []byte, bpl, w, h, wx, wy int, ok 
 	if w < 1 || h < 1 || w > 8192 || h > 8192 {
 		return nil, 0, 0, 0, 0, 0, false
 	}
-	s, err := newDIBSurface(w, h)
-	if err != nil {
-		return nil, 0, 0, 0, 0, 0, false
+	// 复用窗口画布：窗口尺寸不变时不再每帧 CreateDIBSection/DeleteObject
+	s := c.winSurf
+	if s == nil || s.w != w || s.h != h {
+		if s != nil {
+			s.free()
+			c.winSurf = nil
+		}
+		ns, err := newDIBSurface(w, h)
+		if err != nil {
+			return nil, 0, 0, 0, 0, 0, false
+		}
+		c.winSurf = ns
+		s = ns
 	}
-	defer s.free()
 	r, _, _ := procPrintWindow.Call(hwnd, s.hdc, pwRenderFullContent)
 	if r == 0 {
 		if r, _, _ = procPrintWindow.Call(hwnd, s.hdc, 0); r == 0 {

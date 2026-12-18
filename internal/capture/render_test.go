@@ -1,0 +1,237 @@
+package capture
+
+import (
+	"bytes"
+	"image"
+	"image/jpeg"
+	"math"
+	"runtime"
+	"testing"
+)
+
+func makeTestFrame(sw, sh int) []byte {
+	bpl := sw * 4
+	src := make([]byte, bpl*sh)
+	for y := 0; y < sh; y++ {
+		for x := 0; x < sw; x++ {
+			o := y*bpl + x*4
+			src[o+0] = byte((x*17 + y*5) % 256) // B
+			src[o+1] = byte((x*7 + y*13) % 256) // G
+			src[o+2] = byte((x*3 + y*11) % 256) // R
+			src[o+3] = 0xFF                     // X（不参与转换）
+		}
+	}
+	return src
+}
+
+func TestCopySwap(t *testing.T) {
+	sw, sh, bpl := 2, 2, 2*4
+	src := []byte{
+		10, 20, 30, 255, 1, 2, 3, 0,
+		250, 251, 252, 128, 0, 0, 0, 255,
+	}
+	r := &Renderer{dst: image.NewRGBA(image.Rect(0, 0, sw, sh))}
+	r.copySwap(src, bpl, sw, sh)
+	want := []byte{
+		30, 20, 10, 255, 3, 2, 1, 255,
+		252, 251, 250, 255, 0, 0, 0, 255,
+	}
+	if !bytes.Equal(r.dst.Pix, want) {
+		t.Fatalf("copySwap 结果不正确\n got: %v\nwant: %v", r.dst.Pix, want)
+	}
+}
+
+// refScaleBilinear 是浮点参考实现，用来校验 8 位定点缩放的像素结果。
+func refScaleBilinear(src []byte, bpl, sw, sh, outW, outH int) []byte {
+	out := make([]byte, outW*outH*4)
+	for dy := 0; dy < outH; dy++ {
+		fy := (float64(dy)+0.5)*float64(sh)/float64(outH) - 0.5
+		if fy < 0 {
+			fy = 0
+		}
+		if fy > float64(sh-1) {
+			fy = float64(sh - 1)
+		}
+		y0 := int(fy)
+		y1 := y0 + 1
+		if y1 >= sh {
+			y1 = sh - 1
+		}
+		wy := fy - float64(y0)
+		for dx := 0; dx < outW; dx++ {
+			fx := (float64(dx)+0.5)*float64(sw)/float64(outW) - 0.5
+			if fx < 0 {
+				fx = 0
+			}
+			if fx > float64(sw-1) {
+				fx = float64(sw - 1)
+			}
+			x0 := int(fx)
+			x1 := x0 + 1
+			if x1 >= sw {
+				x1 = sw - 1
+			}
+			wx := fx - float64(x0)
+			for c := 0; c < 3; c++ {
+				a := float64(src[y0*bpl+x0*4+c])
+				b := float64(src[y0*bpl+x1*4+c])
+				d := float64(src[y1*bpl+x0*4+c])
+				e := float64(src[y1*bpl+x1*4+c])
+				top := a*(1-wx) + b*wx
+				bot := d*(1-wx) + e*wx
+				v := int(math.Round(top*(1-wy) + bot*wy))
+				if v < 0 {
+					v = 0
+				}
+				if v > 255 {
+					v = 255
+				}
+				o := dy*outW*4 + dx*4
+				switch c {
+				case 0:
+					out[o+2] = byte(v) // B -> RGBA 第三字节
+				case 1:
+					out[o+1] = byte(v)
+				case 2:
+					out[o+0] = byte(v) // R -> RGBA 第一字节
+				}
+			}
+			out[dy*outW*4+dx*4+3] = 0xFF
+		}
+	}
+	return out
+}
+
+func TestScaleBilinearMatchesReference(t *testing.T) {
+	cases := []struct {
+		sw, sh, ow, oh int
+	}{
+		{7, 5, 5, 4}, // 缩小
+		{5, 4, 8, 6}, // 放大
+		{8, 6, 8, 6}, // 同尺寸
+		{9, 7, 4, 9}, // 宽高比例不同
+		{6, 6, 1, 1}, // 极小输出
+	}
+	for _, c := range cases {
+		src := makeTestFrame(c.sw, c.sh)
+		r := &Renderer{}
+		r.dst = image.NewRGBA(image.Rect(0, 0, c.ow, c.oh))
+		r.scaleBilinear(src, c.sw*4, c.sw, c.sh, c.ow, c.oh)
+		got := append([]byte(nil), r.dst.Pix...)
+		want := refScaleBilinear(src, c.sw*4, c.sw, c.sh, c.ow, c.oh)
+		if len(got) != len(want) {
+			t.Fatalf("尺寸 %v: 输出长度 %d != %d", c, len(got), len(want))
+		}
+		for i := range want {
+			diff := int(got[i]) - int(want[i])
+			if diff < 0 {
+				diff = -diff
+			}
+			// 定点与浮点参考允许 ±2 的舍入误差
+			if diff > 2 {
+				t.Fatalf("尺寸 %v: 像素字节 %d 差异 %d（got %d want %d）", c, i, diff, got[i], want[i])
+			}
+		}
+
+		// 相同尺寸再调一次：走缓存表，结果必须完全一致
+		r2 := image.NewRGBA(image.Rect(0, 0, c.ow, c.oh))
+		r.dst = r2
+		r.scaleBilinear(src, c.sw*4, c.sw, c.sh, c.ow, c.oh)
+		if !bytes.Equal(got, r.dst.Pix) {
+			t.Fatalf("尺寸 %v: 复用预计算表后的输出与首次不一致", c)
+		}
+	}
+}
+
+func TestRenderJPEG(t *testing.T) {
+	sw, sh := 24, 16
+	src := makeTestFrame(sw, sh)
+	r := &Renderer{}
+	cur := &Cursor{
+		X: 12, Y: 8, W: 4, H: 4, HotX: 2, HotY: 2, Serial: 7,
+		RGBA: bytes.Repeat([]byte{255, 255, 255, 255}, 16),
+	}
+
+	// 缩放输出（缓存表建立 + 复用）
+	for i, dims := range [][2]int{{12, 8}, {12, 8}, {20, 14}, {24, 16}} {
+		jpg, err := r.Render(src, sw*4, sw, sh, cur, dims[0], dims[1], 80)
+		if err != nil {
+			t.Fatalf("第 %d 次 Render 失败: %v", i, err)
+		}
+		img, err := jpeg.Decode(bytes.NewReader(jpg))
+		if err != nil {
+			t.Fatalf("第 %d 次 JPEG 解码失败: %v", i, err)
+		}
+		if img.Bounds().Dx() != dims[0] || img.Bounds().Dy() != dims[1] {
+			t.Fatalf("第 %d 次输出尺寸 %dx%d，期望 %dx%d", i, img.Bounds().Dx(), img.Bounds().Dy(), dims[0], dims[1])
+		}
+	}
+
+	// 非法的源尺寸应返回错误而不是越界 panic
+	if _, err := r.Render(src, sw*4, sw, sh+1, nil, 12, 8, 75); err == nil {
+		t.Fatal("源尺寸不足时应返回错误")
+	}
+	// 输出尺寸超过源尺寸时收敛到源尺寸
+	jpg, err := r.Render(src, sw*4, sw, sh, nil, 100, 100, 75)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := jpeg.Decode(bytes.NewReader(jpg))
+	if err != nil || img.Bounds().Dx() != sw || img.Bounds().Dy() != sh {
+		t.Fatalf("超限输出应收敛到源尺寸，实际 %v err=%v", img.Bounds(), err)
+	}
+}
+
+func BenchmarkCopySwap1080p(b *testing.B) {
+	sw, sh := 1920, 1080
+	src := makeTestFrame(sw, sh)
+	r := &Renderer{dst: image.NewRGBA(image.Rect(0, 0, sw, sh))}
+	b.SetBytes(int64(len(src)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		r.copySwap(src, sw*4, sw, sh)
+	}
+}
+
+func BenchmarkRender1080pTo810p(b *testing.B) {
+	sw, sh, ow, oh := 1920, 1080, 1440, 810
+	src := makeTestFrame(sw, sh)
+	r := &Renderer{}
+	b.SetBytes(int64(len(src)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := r.Render(src, sw*4, sw, sh, nil, ow, oh, 75); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+// TestParallelPaths 验证大画面并行渲染路径与单协程结果完全一致（覆盖缩放与 1:1 换色）。
+func TestParallelPaths(t *testing.T) {
+	sw, sh := 640, 480
+	src := makeTestFrame(sw, sh)
+	prev := runtime.GOMAXPROCS(4)
+	defer runtime.GOMAXPROCS(prev)
+
+	scale := func(n int) []byte {
+		runtime.GOMAXPROCS(n)
+		r := &Renderer{}
+		r.dst = image.NewRGBA(image.Rect(0, 0, 480, 360))
+		r.scaleBilinear(src, sw*4, sw, sh, 480, 360)
+		return append([]byte(nil), r.dst.Pix...)
+	}
+	if a, b := scale(4), scale(1); !bytes.Equal(a, b) {
+		t.Fatal("并行缩放的输出与单协程不一致")
+	}
+
+	swap := func(n int) []byte {
+		runtime.GOMAXPROCS(n)
+		r := &Renderer{}
+		r.dst = image.NewRGBA(image.Rect(0, 0, sw, sh))
+		r.copySwap(src, sw*4, sw, sh)
+		return append([]byte(nil), r.dst.Pix...)
+	}
+	if a, b := swap(4), swap(1); !bytes.Equal(a, b) {
+		t.Fatal("并行 copySwap 的输出与单协程不一致")
+	}
+}

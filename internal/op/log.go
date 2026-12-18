@@ -5,23 +5,26 @@ package op
 import (
 	"time"
 
+	"gorm.io/gorm"
+
 	"lancast/internal/db"
 	"lancast/internal/model"
 )
 
 const maxLogRows = 300
 
-// AddLog 写一条操作日志，只保留最近 maxLogRows 条。
+// AddLog 写一条操作日志，并在同一事务里只保留最近 maxLogRows 条（避免两步写入各自刷盘）。
 func AddLog(action, detail string) error {
-	if err := db.DB.Create(&model.Log{
-		Ts:     time.Now().Format("2006-01-02 15:04:05"),
-		Action: action,
-		Detail: detail,
-	}).Error; err != nil {
-		return err
-	}
-	db.DB.Exec("DELETE FROM logs WHERE id <= (SELECT COALESCE(MAX(id), 0) - ? FROM logs)", maxLogRows)
-	return nil
+	return db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(&model.Log{
+			Ts:     time.Now().Format("2006-01-02 15:04:05"),
+			Action: action,
+			Detail: detail,
+		}).Error; err != nil {
+			return err
+		}
+		return tx.Exec("DELETE FROM logs WHERE id <= (SELECT COALESCE(MAX(id), 0) - ? FROM logs)", maxLogRows).Error
+	})
 }
 
 // RecentLogs 按时间倒序返回最近 limit 条日志。

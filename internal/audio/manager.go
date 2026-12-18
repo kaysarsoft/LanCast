@@ -118,7 +118,8 @@ func (m *Manager) Subscribe() (*Subscription, error) {
 	if err := m.checkFFmpeg(); err != nil {
 		return nil, err
 	}
-	if _, err := resolveMonitors(); err != nil {
+	// 监听源列表通过 pactl 子进程查询，走 monitorErr 的 5 秒缓存，避免每次连接都起一个进程
+	if err := m.monitorErr(); err != nil {
 		return nil, err
 	}
 	sub := &Subscription{ch: make(chan []byte, subBuffer)}

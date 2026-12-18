@@ -2,24 +2,50 @@ package capture
 
 import (
 	"bytes"
+	"encoding/binary"
+	"errors"
 	"image"
 	"image/jpeg"
 	"math"
+	"runtime"
+	"sync"
+)
+
+const (
+	// parallelMinPixels 是启用按行并行的最小像素数（约 400x300），小画面不拆分。
+	parallelMinPixels = 120000
+	// maxRenderWorkers 是渲染并行的最大协程数（JPEG 编码本身仍单线程）。
+	maxRenderWorkers = 4
 )
 
 // Renderer 负责把一帧 BGRX 原始画面缩放、叠加鼠标指针并编码成 JPEG。
-// 内部复用输出画布与编码缓冲，避免每帧分配大块内存；非线程安全，只在一个协程里用。
+// 内部复用输出画布、缩放预计算表与编码缓冲，避免每帧重复分配与除法；
+// 非线程安全，只在抓屏协程里使用。
 type Renderer struct {
-	dst  *image.RGBA
-	jbuf bytes.Buffer
+	dst     *image.RGBA
+	jbuf    bytes.Buffer
+	jpegOpt jpeg.Options
+
+	// 缩放预计算表：源尺寸、行跨度与输出尺寸都不变时直接复用（常见情况：屏幕分辨率和设置不变）
+	linOK            bool
+	linBpl           int
+	linSW, linSH     int
+	linOutW, linOutH int
+	xs0, xs1         []int32  // 水平相邻源像素的字节偏移（x*4）
+	xw               []uint32 // 水平权重 0..256
+	ys0, ys1         []int32  // 垂直相邻源行的起始字节偏移（y*bpl）
+	yw               []uint32 // 垂直权重 0..256
 }
 
 // Render 渲染并编码一帧。outW/outH 为输出尺寸（不能大于源尺寸），cur 可为 nil。
 func (r *Renderer) Render(src []byte, bpl, sw, sh int, cur *Cursor, outW, outH, quality int) ([]byte, error) {
-	if outW > sw {
+	if sw <= 0 || sh <= 0 || bpl < sw*4 || len(src) < sh*bpl {
+		return nil, errors.New("无效的源画面尺寸")
+	}
+	if outW <= 0 || outW > sw {
 		outW = sw
 	}
-	if outH > sh {
+	if outH <= 0 || outH > sh {
 		outH = sh
 	}
 	if r.dst == nil || r.dst.Rect.Dx() != outW || r.dst.Rect.Dy() != outH {
@@ -34,38 +60,94 @@ func (r *Renderer) Render(src []byte, bpl, sw, sh int, cur *Cursor, outW, outH, 
 		pasteCursor(r.dst, cur, float64(outW)/float64(sw), float64(outH)/float64(sh))
 	}
 	r.jbuf.Reset()
-	if err := jpeg.Encode(&r.jbuf, r.dst, &jpeg.Options{Quality: quality}); err != nil {
+	r.jpegOpt.Quality = quality
+	if err := jpeg.Encode(&r.jbuf, r.dst, &r.jpegOpt); err != nil {
 		return nil, err
 	}
+	// jpeg 结果会被 Hub 持有到下一帧，必须拷贝出缓冲再返回
 	out := make([]byte, r.jbuf.Len())
 	copy(out, r.jbuf.Bytes())
 	return out, nil
 }
 
-// copySwap 原尺寸：BGRX -> RGBA（一字不缩放）。
-func (r *Renderer) copySwap(src []byte, bpl, sw, sh int) {
-	dst := r.dst
-	for y := 0; y < sh; y++ {
-		srow := src[y*bpl : y*bpl+sw*4]
-		drow := dst.Pix[y*dst.Stride : y*dst.Stride+sw*4]
-		for x := 0; x < sw; x++ {
-			s := srow[x*4 : x*4+4 : x*4+4]
-			d := drow[x*4 : x*4+4 : x*4+4]
-			d[0], d[1], d[2], d[3] = s[2], s[1], s[0], 0xFF
+// parallelRows 把 rows 行按像素量决定是否拆分到多个 CPU 核心并行处理：
+// 大画面（如 1080p 及以上）按行切块并行，小画面直接单协程，避免无意义的调度开销。
+func parallelRows(rows, pixels int, fn func(y0, y1 int)) {
+	workers := 1
+	if pixels >= parallelMinPixels && rows > 1 {
+		workers = runtime.GOMAXPROCS(0)
+		if workers > maxRenderWorkers {
+			workers = maxRenderWorkers
+		}
+		if workers > rows {
+			workers = rows
 		}
 	}
+	if workers <= 1 {
+		fn(0, rows)
+		return
+	}
+	per := (rows + workers - 1) / workers
+	var wg sync.WaitGroup
+	for w := 0; w < workers; w++ {
+		y0 := w * per
+		y1 := y0 + per
+		if y1 > rows {
+			y1 = rows
+		}
+		if y0 >= y1 {
+			break
+		}
+		wg.Add(1)
+		go func(a, b int) {
+			defer wg.Done()
+			fn(a, b)
+		}(y0, y1)
+	}
+	wg.Wait()
 }
 
-// scaleBilinear 双线性缩放：源 BGRX -> 目标 RGBA。
-// 权重用 8 位定点小数（0..256）表示，整数运算，速度较快且画质平滑。
-func (r *Renderer) scaleBilinear(src []byte, bpl, sw, sh, outW, outH int) {
+// copySwap 原尺寸：BGRX -> RGBA（不缩放）。
+// 按 32 位小端字读写，比逐字节赋值快数倍；目标平台（windows/linux/darwin 的 amd64/arm64）均为小端。
+func (r *Renderer) copySwap(src []byte, bpl, sw, sh int) {
 	dst := r.dst
-	xs0 := make([]int32, outW)
-	xs1 := make([]int32, outW)
-	wx := make([]uint32, outW)
+	parallelRows(sh, sw*sh, func(y0, y1 int) {
+		for y := y0; y < y1; y++ {
+			srow := src[y*bpl : y*bpl+sw*4]
+			drow := dst.Pix[y*dst.Stride : y*dst.Stride+sw*4]
+			for x := 0; x < sw; x++ {
+				// 源像素小端布局 [B,G,R,X]；目标 RGBA 小端布局 [R,G,B,A]
+				s := binary.LittleEndian.Uint32(srow[x*4:])
+				v := 0xFF000000 | (s&0xFF)<<16 | (s & 0xFF00) | (s>>16)&0xFF
+				binary.LittleEndian.PutUint32(drow[x*4:], v)
+			}
+		}
+	})
+}
+
+// buildScaleTables 计算并缓存双线性缩放的采样位置与权重（8 位定点小数 0..256，整数运算）。
+// 目标像素中心反推源坐标：(dx+0.5)*sw/outW - 0.5，再转成 8 位定点。
+func (r *Renderer) buildScaleTables(bpl, sw, sh, outW, outH int) {
+	if r.linOK && r.linBpl == bpl && r.linSW == sw && r.linSH == sh && r.linOutW == outW && r.linOutH == outH {
+		return
+	}
+	if cap(r.xs0) < outW {
+		r.xs0 = make([]int32, outW)
+		r.xs1 = make([]int32, outW)
+		r.xw = make([]uint32, outW)
+	} else {
+		r.xs0, r.xs1, r.xw = r.xs0[:outW], r.xs1[:outW], r.xw[:outW]
+	}
+	if cap(r.ys0) < outH {
+		r.ys0 = make([]int32, outH)
+		r.ys1 = make([]int32, outH)
+		r.yw = make([]uint32, outH)
+	} else {
+		r.ys0, r.ys1, r.yw = r.ys0[:outH], r.ys1[:outH], r.yw[:outH]
+	}
+
 	maxX := int64(sw-1) << 8
 	for dx := 0; dx < outW; dx++ {
-		// 以目标像素中心反推源坐标 (dx+0.5)*sw/outW - 0.5，再转成 8 位定点
 		fx := ((int64(dx)*2+1)*int64(sw)<<7)/int64(outW) - 128
 		if fx < 0 {
 			fx = 0
@@ -78,7 +160,7 @@ func (r *Renderer) scaleBilinear(src []byte, bpl, sw, sh, outW, outH int) {
 		if j >= int32(sw) {
 			j = int32(sw - 1)
 		}
-		xs0[dx], xs1[dx], wx[dx] = i, j, uint32(fx&0xFF)
+		r.xs0[dx], r.xs1[dx], r.xw[dx] = i*4, j*4, uint32(fx&0xFF)
 	}
 	maxY := int64(sh-1) << 8
 	for dy := 0; dy < outH; dy++ {
@@ -94,29 +176,43 @@ func (r *Renderer) scaleBilinear(src []byte, bpl, sw, sh, outW, outH int) {
 		if y1 >= int32(sh) {
 			y1 = int32(sh - 1)
 		}
-		wy := uint32(fy & 0xFF)
-		wy0 := 256 - wy
-		rowA := src[int(y0)*bpl:]
-		rowB := src[int(y1)*bpl:]
-		drow := dst.Pix[dy*dst.Stride:]
-		for dx := 0; dx < outW; dx++ {
-			i0 := int(xs0[dx]) * 4
-			i1 := int(xs1[dx]) * 4
-			w1 := wx[dx]
-			w0 := 256 - w1
-			// 四个角像素的权重（总和恒为 65536）
-			a00 := w0 * wy0 // 左上
-			a01 := w1 * wy0 // 右上
-			a10 := w0 * wy  // 左下
-			a11 := w1 * wy  // 右下
-			// BGRX 布局：offset+0=B, +1=G, +2=R
-			b := (uint32(rowA[i0])*a00 + uint32(rowA[i1])*a01 + uint32(rowB[i0])*a10 + uint32(rowB[i1])*a11 + 32768) >> 16
-			g := (uint32(rowA[i0+1])*a00 + uint32(rowA[i1+1])*a01 + uint32(rowB[i0+1])*a10 + uint32(rowB[i1+1])*a11 + 32768) >> 16
-			rr := (uint32(rowA[i0+2])*a00 + uint32(rowA[i1+2])*a01 + uint32(rowB[i0+2])*a10 + uint32(rowB[i1+2])*a11 + 32768) >> 16
-			d := drow[dx*4 : dx*4+4 : dx*4+4]
-			d[0], d[1], d[2], d[3] = byte(rr), byte(g), byte(b), 0xFF
-		}
+		r.ys0[dy], r.ys1[dy], r.yw[dy] = y0*int32(bpl), y1*int32(bpl), uint32(fy&0xFF)
 	}
+	r.linOK = true
+	r.linBpl, r.linSW, r.linSH, r.linOutW, r.linOutH = bpl, sw, sh, outW, outH
+}
+
+// scaleBilinear 双线性缩放：源 BGRX -> 目标 RGBA。
+// 四个抽头的权重总和恒为 65536（8 位定点 × 8 位定点）。
+func (r *Renderer) scaleBilinear(src []byte, bpl, sw, sh, outW, outH int) {
+	r.buildScaleTables(bpl, sw, sh, outW, outH)
+	xs0, xs1, xw := r.xs0, r.xs1, r.xw
+	ys0, ys1, yw := r.ys0, r.ys1, r.yw
+	dst := r.dst
+	parallelRows(outH, outW*outH, func(y0, y1 int) {
+		for dy := y0; dy < y1; dy++ {
+			rowA := src[ys0[dy]:]
+			rowB := src[ys1[dy]:]
+			wy := yw[dy]
+			wy0 := 256 - wy
+			drow := dst.Pix[dy*dst.Stride:]
+			for dx := 0; dx < outW; dx++ {
+				i0, i1 := xs0[dx], xs1[dx]
+				w1 := xw[dx]
+				w0 := 256 - w1
+				a00 := w0 * wy0 // 左上
+				a01 := w1 * wy0 // 右上
+				a10 := w0 * wy  // 左下
+				a11 := w1 * wy  // 右下
+				// BGRX 布局：offset+0=B, +1=G, +2=R
+				b := (uint32(rowA[i0])*a00 + uint32(rowA[i1])*a01 + uint32(rowB[i0])*a10 + uint32(rowB[i1])*a11 + 32768) >> 16
+				g := (uint32(rowA[i0+1])*a00 + uint32(rowA[i1+1])*a01 + uint32(rowB[i0+1])*a10 + uint32(rowB[i1+1])*a11 + 32768) >> 16
+				rr := (uint32(rowA[i0+2])*a00 + uint32(rowA[i1+2])*a01 + uint32(rowB[i0+2])*a10 + uint32(rowB[i1+2])*a11 + 32768) >> 16
+				d := drow[dx*4 : dx*4+4 : dx*4+4]
+				d[0], d[1], d[2], d[3] = byte(rr), byte(g), byte(b), 0xFF
+			}
+		}
+	})
 }
 
 // pasteCursor 把鼠标指针按缩放比例贴到输出画布上（最近邻缩放 + 透明度混合）。
