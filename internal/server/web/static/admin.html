@@ -790,11 +790,18 @@
     loadLogs();
     var tick = 0;
     statTimer = setInterval(function () {
-      if (appView.classList.contains("hidden")) return;
+      // 页面切到后台时暂停轮询，回到前台立即刷新一次
+      if (appView.classList.contains("hidden") || document.hidden) return;
       loadStats();
       if (++tick % 5 === 0) loadLogs();
     }, 2000);
   }
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden && !appView.classList.contains("hidden")) {
+      loadStats();
+      loadLogs();
+    }
+  });
 
   // ---------------- 软件版本与更新检查 ----------------
   var updBusy = false;

@@ -21,6 +21,9 @@ type cursorKey struct {
 // captureLoop 是核心循环：抓屏 -> 判断变化 -> 编码 -> 发布；没有观看者时挂起省 CPU。
 func captureLoop(cap *capture.Capture, hub *capture.Hub, stop <-chan struct{}) {
 	render := &capture.Renderer{}
+	// 复用同一个计时器做帧间隔休眠，避免每帧分配 time.Timer
+	sleepT := time.NewTimer(time.Hour)
+	defer sleepT.Stop()
 	var lastRaw []byte
 	var lastKey cursorKey
 	hasLast := false
@@ -113,7 +116,7 @@ func captureLoop(cap *capture.Capture, hub *capture.Hub, stop <-chan struct{}) {
 			if fails == 1 || fails == 50 {
 				log.Println("警告: 抓屏失败（XGetImage 返回空），稍后重试…")
 			}
-			sleepOrStop(stop, 80*time.Millisecond)
+			sleepOrStop(sleepT, stop, 80*time.Millisecond)
 			continue
 		}
 		fails = 0
@@ -145,44 +148,65 @@ func captureLoop(cap *capture.Capture, hub *capture.Hub, stop <-chan struct{}) {
 			}
 		}
 
-		// 画面和指针都没变：跳过编码，空闲时把轮询降到 ≤10 次/秒
-		if hasLast && key == lastKey && bytes.Equal(data, lastRaw) {
+		// 画面与指针的变化分别判断：
+		//   - 都没变：跳过编码，空闲时把轮询降到 ≤10 次/秒
+		//   - 仅指针移动/显隐：复用干净基帧，跳过整帧缩放/换色，只重新贴指针并编码
+		//   - 画面有变化：完整渲染
+		rawSame := hasLast && bytes.Equal(data, lastRaw)
+		keySame := key == lastKey
+		if rawSame && keySame {
 			wait := interval
 			if time.Since(lastChange) > 1500*time.Millisecond && wait < 100*time.Millisecond {
 				wait = 100 * time.Millisecond
 			}
-			sleepOrStop(stop, wait-time.Since(tick))
+			sleepOrStop(sleepT, stop, wait-time.Since(tick))
 			continue
 		}
 
-		// 记录变化（lastRaw 是独立副本，因为 data 指向的缓冲区下一帧会被复用）
-		lastRaw = append(lastRaw[:0], data...)
+		// 记录变化（lastRaw 是独立副本，因为 data 指向的缓冲区下一帧会被复用；画面未变时无需重复复制）
+		if !rawSame {
+			lastRaw = append(lastRaw[:0], data...)
+		}
 		lastKey, hasLast, lastChange = key, true, tick
 
 		outW, outH := conf.OutDims(cfg, sw, sh)
 		t0 := time.Now()
-		jpg, err := render.Render(data, bpl, sw, sh, cur, outW, outH, cfg.Quality)
+		var (
+			jpg []byte
+			err error
+		)
+		if rawSame {
+			jpg, err = render.RenderCursor(cur, outW, outH, cfg.Quality)
+		}
+		if !rawSame || err != nil {
+			jpg, err = render.Render(data, bpl, sw, sh, cur, outW, outH, cfg.Quality)
+		}
 		if err != nil {
 			log.Printf("帧处理异常: %v", err)
-			sleepOrStop(stop, 100*time.Millisecond)
+			sleepOrStop(sleepT, stop, 100*time.Millisecond)
 			continue
 		}
 		hub.Publish(jpg, time.Since(t0), sw, sh, outW, outH)
 
 		// 按目标帧率节拍休眠；处理超时就立即进入下一轮
-		sleepOrStop(stop, interval-time.Since(tick))
+		sleepOrStop(sleepT, stop, interval-time.Since(tick))
 	}
 }
 
-// sleepOrStop 休眠 d；期间收到停止信号则返回 false。d<=0 立即返回 true。
-func sleepOrStop(stop <-chan struct{}, d time.Duration) bool {
+// sleepOrStop 用调用方复用的计时器休眠 d；期间收到停止信号则返回 false。d<=0 立即返回 true。
+func sleepOrStop(timer *time.Timer, stop <-chan struct{}, d time.Duration) bool {
 	if d <= 0 {
 		return true
 	}
-	t := time.NewTimer(d)
-	defer t.Stop()
+	if !timer.Stop() {
+		select {
+		case <-timer.C:
+		default:
+		}
+	}
+	timer.Reset(d)
 	select {
-	case <-t.C:
+	case <-timer.C:
 		return true
 	case <-stop:
 		return false

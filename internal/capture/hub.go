@@ -110,6 +110,7 @@ func (h *Hub) signalLocked() {
 }
 
 // Publish 发布一帧 JPEG，并记录本帧的源尺寸/输出尺寸。
+// 相同内容的重复帧不重复发布；整帧比较放在锁外做，避免长时间占用锁拖慢观看协程。
 func (h *Hub) Publish(jpg []byte, encodeDur time.Duration, sw, sh, ow, oh int) {
 	now := time.Now()
 	h.mu.Lock()
@@ -118,8 +119,20 @@ func (h *Hub) Publish(jpg []byte, encodeDur time.Duration, sw, sh, ow, oh int) {
 		h.mu.Unlock()
 		return
 	}
-	if len(h.jpeg) > 0 && bytes.Equal(h.jpeg, jpg) {
-		// 与上一帧编码结果完全相同：不重复发布，避免观看端收到重复帧（仅刷新抓屏存活时间）
+	prev := h.jpeg
+	h.mu.Unlock()
+
+	dup := len(prev) > 0 && bytes.Equal(prev, jpg)
+
+	h.mu.Lock()
+	if h.sharingState != StateRunning {
+		h.mu.Unlock()
+		return
+	}
+	// 仍指向同一帧才说明比较结果有效（若期间被暂停/恢复重置过，则按新帧发布）
+	stillSame := len(prev) > 0 && len(h.jpeg) == len(prev) && &h.jpeg[0] == &prev[0]
+	if dup && stillSame {
+		// 与当前帧内容完全相同：不重复发布（仅刷新抓屏存活时间）
 		h.aliveTs = now
 		h.mu.Unlock()
 		return

@@ -26,6 +26,8 @@ func NewRouter(hub *capture.Hub, am *audio.Manager, sw, sh int, started time.Tim
 	r := gin.New()
 	r.Use(gin.Recovery())
 	r.HandleMethodNotAllowed = true
+	// 局域网直连场景不解析 X-Forwarded-For（直接使用 RemoteAddr），省去每请求的代理信任判断
+	_ = r.SetTrustedProxies(nil)
 
 	// ---------- 观看端（若启用访问码，需 ?k= / X-Share-Token / Authorization: Bearer） ----------
 	r.GET("/", middlewares.AccessAuth(), handles.Index)

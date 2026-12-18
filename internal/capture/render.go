@@ -20,11 +20,18 @@ const (
 
 // Renderer 负责把一帧 BGRX 原始画面缩放、叠加鼠标指针并编码成 JPEG。
 // 内部复用输出画布、缩放预计算表与编码缓冲，避免每帧重复分配与除法；
+// 同时缓存「干净基帧」（不含指针的缩放结果），仅指针移动时跳过整帧缩放直接编码；
 // 非线程安全，只在抓屏协程里使用。
 type Renderer struct {
-	dst     *image.RGBA
+	dst     *image.RGBA // 缩放/换色后的干净画布（不含指针），同时作为基帧缓存
+	out     *image.RGBA // 需要叠加指针时的输出画布（拷贝自 dst 再贴指针）
 	jbuf    bytes.Buffer
 	jpegOpt jpeg.Options
+
+	// baseOK 表示 dst 里的干净基帧仍对应当前源画面（源未变化、尺寸一致）
+	baseOK         bool
+	baseSW, baseSH int
+	baseOW, baseOH int
 
 	// 缩放预计算表：源尺寸、行跨度与输出尺寸都不变时直接复用（常见情况：屏幕分辨率和设置不变）
 	linOK            bool
@@ -36,6 +43,9 @@ type Renderer struct {
 	ys0, ys1         []int32  // 垂直相邻源行的起始字节偏移（y*bpl）
 	yw               []uint32 // 垂直权重 0..256
 }
+
+// errNoBase 表示没有可复用的干净基帧（尚未渲染或输出尺寸已变化）。
+var errNoBase = errors.New("没有可复用的基帧")
 
 // Render 渲染并编码一帧。outW/outH 为输出尺寸（不能大于源尺寸），cur 可为 nil。
 func (r *Renderer) Render(src []byte, bpl, sw, sh int, cur *Cursor, outW, outH, quality int) ([]byte, error) {
@@ -56,12 +66,45 @@ func (r *Renderer) Render(src []byte, bpl, sw, sh int, cur *Cursor, outW, outH, 
 	} else {
 		r.scaleBilinear(src, bpl, sw, sh, outW, outH)
 	}
+	r.baseOK = true
+	r.baseSW, r.baseSH, r.baseOW, r.baseOH = sw, sh, outW, outH
+	return r.encode(cur, outW, outH, quality)
+}
+
+// RenderCursor 在源画面未变化、仅鼠标指针移动（或显隐）时复用缓存的干净基帧：
+// 跳过整帧缩放/换色，只做指针叠加与 JPEG 编码；基帧不存在或尺寸已变化时返回错误，
+// 调用方应退回 Render 走完整渲染。
+func (r *Renderer) RenderCursor(cur *Cursor, outW, outH, quality int) ([]byte, error) {
+	if !r.baseOK || r.dst == nil {
+		return nil, errNoBase
+	}
+	if outW <= 0 || outW > r.baseSW {
+		outW = r.baseSW
+	}
+	if outH <= 0 || outH > r.baseSH {
+		outH = r.baseSH
+	}
+	if outW != r.baseOW || outH != r.baseOH {
+		return nil, errNoBase
+	}
+	return r.encode(cur, outW, outH, quality)
+}
+
+// encode 按需把干净基帧与指针合成到输出画布（无指针时直接编码基帧），再编码为 JPEG。
+func (r *Renderer) encode(cur *Cursor, outW, outH, quality int) ([]byte, error) {
+	img := r.dst
 	if cur != nil && cur.W > 0 && cur.H > 0 && len(cur.RGBA) >= cur.W*cur.H*4 {
-		pasteCursor(r.dst, cur, float64(outW)/float64(sw), float64(outH)/float64(sh))
+		if r.out == nil || r.out.Rect.Dx() != outW || r.out.Rect.Dy() != outH {
+			r.out = image.NewRGBA(image.Rect(0, 0, outW, outH))
+		}
+		// 同尺寸 RGBA 画布布局一致，整块复制（基帧 + 指针 → 输出画布）
+		copy(r.out.Pix, r.dst.Pix)
+		pasteCursor(r.out, cur, float64(outW)/float64(r.baseSW), float64(outH)/float64(r.baseSH))
+		img = r.out
 	}
 	r.jbuf.Reset()
 	r.jpegOpt.Quality = quality
-	if err := jpeg.Encode(&r.jbuf, r.dst, &r.jpegOpt); err != nil {
+	if err := jpeg.Encode(&r.jbuf, img, &r.jpegOpt); err != nil {
 		return nil, err
 	}
 	// jpeg 结果会被 Hub 持有到下一帧，必须拷贝出缓冲再返回

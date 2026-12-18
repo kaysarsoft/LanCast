@@ -182,6 +182,64 @@ func TestRenderJPEG(t *testing.T) {
 	}
 }
 
+// TestRenderCursorReusesBase 验证：源画面不变、仅指针变化时复用基帧的结果与完整渲染完全一致，
+// 且基帧缺失或输出尺寸变化时返回错误以便调用方退回完整渲染。
+func TestRenderCursorReusesBase(t *testing.T) {
+	sw, sh := 32, 24
+	src := makeTestFrame(sw, sh)
+	cur1 := &Cursor{X: 10, Y: 8, W: 4, H: 4, HotX: 2, HotY: 2, Serial: 1,
+		RGBA: bytes.Repeat([]byte{255, 255, 255, 255}, 16)}
+	cur2 := &Cursor{X: 20, Y: 14, W: 4, H: 4, HotX: 2, HotY: 2, Serial: 2,
+		RGBA: bytes.Repeat([]byte{0, 0, 0, 128}, 16)}
+	cur3 := &Cursor{X: 2, Y: 2, W: 4, H: 4, HotX: 2, HotY: 2, Serial: 3,
+		RGBA: bytes.Repeat([]byte{255, 0, 0, 255}, 16)}
+
+	r := &Renderer{}
+	if _, err := r.RenderCursor(cur1, 24, 18, 80); err == nil {
+		t.Fatal("尚未渲染基帧时 RenderCursor 应返回错误")
+	}
+	if _, err := r.Render(src, sw*4, sw, sh, cur1, 24, 18, 80); err != nil {
+		t.Fatal(err)
+	}
+	check := func(cur *Cursor, r *Renderer) {
+		t.Helper()
+		got, err := r.RenderCursor(cur, 24, 18, 80)
+		if err != nil {
+			t.Fatalf("RenderCursor 失败: %v", err)
+		}
+		full := &Renderer{}
+		want, err := full.Render(src, sw*4, sw, sh, cur, 24, 18, 80)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatal("RenderCursor 复用基帧的结果与完整渲染不一致")
+		}
+	}
+	check(cur2, r)
+	check(cur3, r)
+	// 无指针时直接编码干净基帧
+	if _, err := r.RenderCursor(nil, 24, 18, 80); err != nil {
+		t.Fatalf("无指针 RenderCursor 失败: %v", err)
+	}
+	// 输出尺寸变化后基帧失效：必须报错让调用方走完整渲染
+	if _, err := r.RenderCursor(cur3, 16, 12, 80); err == nil {
+		t.Fatal("输出尺寸变化后 RenderCursor 应返回错误")
+	}
+	if _, err := r.Render(src, sw*4, sw, sh, cur3, 16, 12, 80); err != nil {
+		t.Fatal(err)
+	}
+	check2, err := r.RenderCursor(cur2, 16, 12, 80)
+	if err != nil {
+		t.Fatalf("重新渲染基帧后 RenderCursor 失败: %v", err)
+	}
+	full := &Renderer{}
+	want, err := full.Render(src, sw*4, sw, sh, cur2, 16, 12, 80)
+	if err != nil || !bytes.Equal(check2, want) {
+		t.Fatalf("尺寸变化后 RenderCursor 与完整渲染不一致: err=%v", err)
+	}
+}
+
 func BenchmarkCopySwap1080p(b *testing.B) {
 	sw, sh := 1920, 1080
 	src := makeTestFrame(sw, sh)
@@ -233,5 +291,25 @@ func TestParallelPaths(t *testing.T) {
 	}
 	if a, b := swap(4), swap(1); !bytes.Equal(a, b) {
 		t.Fatal("并行 copySwap 的输出与单协程不一致")
+	}
+}
+
+// BenchmarkRenderCursorOnly1080p 测「仅指针移动」路径：复用基帧，只做贴指针 + JPEG 编码。
+func BenchmarkRenderCursorOnly1080p(b *testing.B) {
+	sw, sh, ow, oh := 1920, 1080, 1440, 810
+	src := makeTestFrame(sw, sh)
+	cur := &Cursor{X: 900, Y: 500, W: 32, H: 32, HotX: 4, HotY: 4, Serial: 1,
+		RGBA: bytes.Repeat([]byte{255, 255, 255, 255}, 32*32)}
+	r := &Renderer{}
+	if _, err := r.Render(src, sw*4, sw, sh, cur, ow, oh, 75); err != nil {
+		b.Fatal(err)
+	}
+	b.SetBytes(int64(len(src)))
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		cur.X = 900 + i%200
+		if _, err := r.RenderCursor(cur, ow, oh, 75); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
