@@ -79,6 +79,7 @@ LanCast/
 ├── docs/index.html               产品介绍与下载页（单文件静态网页，可直接用 Gitee/GitHub Pages 托管）
 ├── install.sh                     Linux 一键安装 / 更新 / 卸载管理脚本（systemd，默认 GitHub 加速代理下载）
 ├── scripts/build-linux-x11.sh    Linux X11+CGO 交叉编译脚本（zig cc，glibc 2.28）
+├── scripts/release.sh            发布 Release 到 Gitee / GitHub 并上传四个平台安装包附件
 ├── .github/workflows/go.yml      GitHub Actions：Windows/Linux × amd64/arm64 四端打包（仅 Artifacts，不发布 Release）
 ├── build.sh / start.sh / stop.sh                     Linux 编译与启停
 ├── build.bat / start.bat                             Windows 编译与一键启动
@@ -327,6 +328,30 @@ GitHub Actions（`.github/workflows/go.yml`）在 push / PR / 手动触发时自
 
 > Windows 构建产物在 Git Bash 下没有 `start.sh`/`stop.sh`，可直接运行 exe，或使用 `start.bat`、`start_lancast.vbs` / `stop_lancast.vbs`；Linux 使用 `bash start.sh` / `bash stop.sh`。
 
+### 发布 Release（Gitee + GitHub，四个附件）
+
+先在银河麒麟 ARM 真机实测通过，并把本次代码推送到 Gitee（由 Gitee 同步到 GitHub，确认两个仓库 `master` 已一致）后，在仓库根目录执行：
+
+```bash
+# 1. 把四个安装包放到 dist/release/（从 GitHub Actions Artifacts 下载并解压出来）
+# 2. 设置令牌（GitHub 令牌需 Contents 读写权限；Gitee 私人令牌需 projects 权限）
+export GITHUB_TOKEN=...
+export GITEE_TOKEN=...
+
+# 3. 先 dry-run 预览版本、标签、附件 SHA256 与发布说明
+bash scripts/release.sh --dry-run
+
+# 4. 正式发布（交互确认需输入 yes；加 -y 跳过确认）
+bash scripts/release.sh
+```
+
+- 脚本默认读取 `internal/conf/const.go` 的 `Version`（当前 `1.0.0`），标签为 `v1.0.0`，Release 标题为 `LanCast v1.0.0`；自动生成发布说明（含四个平台附件表、SHA256 与安装提示），也可用 `--notes-file notes.md` 指定。
+- 附件固定为 `lancast-linux-amd64.tar.gz`、`lancast-linux-arm64.tar.gz`、`lancast-windows-amd64.zip`、`lancast-windows-arm64.zip`，默认依次在 `dist/release`、`dist`、仓库根目录查找，也可用 `--assets-dir DIR` 指定。
+- 默认同时发布到 GitHub 与 Gitee；只设置其中一个令牌时自动只发布该平台，也可用 `--only github` 或 `--only gitee` 明确指定。
+- 其他参数：`--tag vX.Y.Z` 指定标签、`--branch master` 指定目标分支、`--prerelease` 标记预发布、`--dry-run` 只校验并打印计划（不发网络请求）、`-y` 跳过确认。
+- 已存在同名 Release 时可安全重跑：会更新标题与说明，删除并重新上传同名附件，不会留下重复附件。
+- 发布后客户端启动会自动检查 Gitee / GitHub 的 Release；以后发布新版本只需把 `Version` 改成新版本号并推送，再用本脚本发布对应标签，旧版客户端会提示发现新版本。
+
 ## 数据库（SQLite + GORM）
 
 数据库文件默认在程序同目录的 `lancast.db`（`--db` 可改），WAL 模式，GORM 自动建表/迁移（兼容旧版库表结构）。
@@ -351,7 +376,7 @@ GitHub Actions（`.github/workflows/go.yml`）在 push / PR / 手动触发时自
   - 与当前版本按 `主.次.修订` 数值比较：`latest > current` → 后台状态显示「发现新版本 vX.Y.Z」并给出发布页链接；否则显示「已是最新」；两个仓库都没有发布 Release/Tag 时也视为已是最新（提示“仓库暂未发布 Release/Tag”）。
   - 单次检查总超时 6 秒；网络失败（断网/超时/限流）只在后台「软件版本」卡片提示“检查失败：原因”，**不影响屏幕共享**，下次自动检查或手动重试即可。
   - 控制台启动日志也会打印检查结果（`发现新版本 v…` / `当前已是最新版本 v…` / `版本检查失败`）。
-- **发布新版本让客户端识别**：发布前把 `internal/conf/const.go` 的 `Version` 改成新版本号并编译；在 Gitee / GitHub 创建 Release 或打 Tag，标签名用 `v1.0.1`、`v1.1.0` 这种 `vX.Y.Z` 形式（`v` 可省略），客户端即可识别为最新版本。
+- **发布新版本让客户端识别**：发布前把 `internal/conf/const.go` 的 `Version` 改成新版本号并推送代码；然后把四个平台安装包放到 `dist/release/`，执行 `bash scripts/release.sh` 在 Gitee / GitHub 创建同名 Release（标签如 `v1.0.1`、`v1.1.0`，`v` 可省略）并上传附件，客户端即可识别为最新版本。
 
 ## 后台管理（/admin）
 
