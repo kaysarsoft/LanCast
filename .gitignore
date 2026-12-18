@@ -1,0 +1,15 @@
+# 运行时数据（包含后台密码哈希、登录会话与操作日志，切勿提交到仓库）
+screen-share.db
+screen-share.db-*
+config.json
+config.json.bak
+server.pid
+*.log
+
+# 编译产物
+/screen-share-server
+
+# 临时文件 / 系统文件
+*.tmp
+.DS_Store
+.workbuddy/

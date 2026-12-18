@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>屏幕共享 · 后台管理</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0d10; --card:#12171e; --line:rgba(255,255,255,.09); --text:#e8eef5; --muted:#8b98a8; --accent:#35d07f; --accent-d:#1f9d5f; --danger:#ef5350; --blue:#5ab0ff; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; min-height:100%; background: var(--bg); color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; font-size: 14px; line-height: 1.6; }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .hidden { display: none !important; }
+  .muted { color: var(--muted); }
+  .small { font-size: 12px; }
+
+  /* 登录 */
+  #login-view { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .login-card { width: 100%; max-width: 360px; padding: 28px 26px 22px; text-align: left; }
+  .login-card h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; }
+  .login-card p { margin: 0 0 18px; font-size: 13px; }
+  .badge { width: 40px; height: 40px; border-radius: 12px; background: rgba(53,208,127,.14); display: flex; align-items: center; justify-content: center; margin-bottom: 14px; }
+  .badge span { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 5px rgba(53,208,127,.2); }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 18px 16px; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+  .field { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0; font-size: 13px; color: #c6d0dc; }
+  .field > span:first-child { flex: none; }
+  input[type=text], input[type=password], input[type=number], select { width: 170px; padding: 7px 10px; border-radius: 9px; font: inherit; font-size: 13px;
+    background: rgba(255,255,255,.06); color: var(--text); border: 1px solid rgba(255,255,255,.13); outline: none; }
+  input[type=text]:focus, input[type=password]:focus, input[type=number]:focus, select:focus { border-color: rgba(53,208,127,.55); }
+  input:disabled { opacity: .45; }
+  select option { background: #161c24; color: var(--text); }
+  .login-card input[type=text], .login-card input[type=password] { width: 100%; padding: 9px 11px; }
+  .login-card .field { flex-direction: column; align-items: stretch; gap: 6px; }
+  .range { display: flex; align-items: center; gap: 10px; }
+  input[type=range] { width: 120px; accent-color: var(--accent); }
+  .range b { width: 24px; text-align: right; font-weight: 500; color: var(--muted); }
+  input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+  .codebox { display: flex; gap: 6px; align-items: center; }
+  .codebox input { width: 112px; font-family: ui-monospace, Consolas, monospace; letter-spacing: .5px; }
+
+  .btn { appearance: none; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--text); font: inherit; font-size: 13px;
+    padding: 7px 14px; border-radius: 10px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
+  .btn:hover { background: rgba(255,255,255,.11); }
+  .btn:disabled { opacity: .5; cursor: default; }
+  .btn.primary { background: var(--accent-d); border-color: transparent; color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: #26b06c; }
+  .btn.block { width: 100%; padding: 10px; margin-top: 6px; }
+  .btn.small { padding: 5px 10px; font-size: 12px; }
+  .msg { min-height: 18px; margin-top: 10px; font-size: 12.5px; color: #7be3ab; }
+  .msg.err { color: #ff8a80; }
+  .msg.ok { color: #7be3ab; }
+  .hint { margin: 10px 0 0; font-size: 12px; color: var(--muted); line-height: 1.6; }
+  code { font-family: ui-monospace, Consolas, monospace; background: rgba(255,255,255,.08); padding: 1px 5px; border-radius: 5px; font-size: 12px; }
+
+  /* 后台主界面 */
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 18px 24px 4px; max-width: 1120px; margin: 0 auto; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(53,208,127,.16); }
+  .brand h1 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; }
+  .top-actions { display: flex; gap: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px;
+    max-width: 1120px; margin: 0 auto; padding: 16px 24px 96px; align-items: start; }
+  .savebar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 16px;
+    padding: 12px 24px; background: rgba(11,13,16,.88); border-top: 1px solid var(--line); backdrop-filter: blur(10px); }
+  .savebar .msg { margin: 0; flex: 1; max-width: 760px; }
+
+  .stats { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+  .stats div { background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.06); border-radius: 10px; padding: 9px 12px; }
+  .stats dt { font-size: 12px; color: var(--muted); }
+  .stats dd { margin: 2px 0 0; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .watch { margin-top: 12px; display: flex; flex-direction: column; gap: 3px; }
+  .watch a { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; word-break: break-all; }
+  .logs { list-style: none; margin: 0; padding: 0; max-height: 236px; overflow: auto; font-size: 12px; }
+  .logs li { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px dashed rgba(255,255,255,.07); line-height: 1.5; }
+  .logs li:last-child { border-bottom: none; }
+  .logs .lt { color: var(--muted); flex: none; font-variant-numeric: tabular-nums; }
+  .logs .la { color: #7be3ab; flex: none; }
+  .logs .ld { color: #c6d0dc; word-break: break-all; }
+  .login-card .small { display: inline-block; margin-top: 4px; }
+  @media (max-width: 520px) {
+    .grid { padding: 12px 12px 90px; }
+    .top { padding: 14px 12px 2px; }
+    .savebar { padding: 10px 12px; flex-direction: column; align-items: stretch; gap: 8px; }
+    .savebar .btn { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<!-- 登录页 -->
+<div id="login-view">
+  <form id="login-form" class="card login-card" autocomplete="off">
+    <div class="badge"><span></span></div>
+    <h1>后台管理</h1>
+    <p class="muted">登录后可设置访问码、清晰度与帧率</p>
+    <label class="field"><span>账号</span><input id="lg-user" type="text" value="admin" autocomplete="username" placeholder="admin"></label>
+    <label class="field"><span>密码</span><input id="lg-pass" type="password" autocomplete="current-password" placeholder="请输入密码"></label>
+    <button class="btn primary block" id="lg-btn" type="submit">登录</button>
+    <div class="msg" id="lg-msg"></div>
+    <a class="muted small" href="/" target="_blank">← 返回观看页</a>
+  </form>
+</div>
+
+<!-- 后台主界面 -->
+<div id="app-view" class="hidden">
+  <header class="top">
+    <div class="brand">
+      <span class="dot"></span>
+      <div>
+        <h1>后台管理</h1>
+        <div class="muted small" id="who">当前账号：admin</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <a class="btn" id="open-watch" target="_blank" href="/">打开观看页</a>
+      <button class="btn" id="btn-logout" type="button">退出登录</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card">
+      <h2>画面与清晰度</h2>
+      <label class="field"><span>帧率上限（1–60）</span><input id="f-fps" type="number" min="1" max="60" step="1"></label>
+      <label class="field"><span>清晰度 / 输出宽度</span>
+        <select id="f-width">
+          <option value="0">原始分辨率（最清晰）</option>
+          <option value="1920">1920 · 高清</option>
+          <option value="1600">1600 · 高清</option>
+          <option value="1440">1440 · 默认</option>
+          <option value="1280">1280 · 流畅</option>
+          <option value="1024">1024 · 省带宽</option>
+          <option value="800">800 · 很省带宽</option>
+        </select>
+      </label>
+      <label class="field"><span>JPEG 画质</span><span class="range"><input id="f-quality" type="range" min="30" max="95" step="1"><b id="v-quality">75</b></span></label>
+      <label class="field"><span>叠加鼠标指针</span><input id="f-cursor" type="checkbox"></label>
+      <p class="hint">宽度越大越清晰、越耗带宽；「原始分辨率」即当前投屏来源的分辨率（整屏 2160×1440）。保存后下一帧立即生效，无需重启。</p>
+    </section>
+
+    <section class="card">
+      <h2>投屏来源</h2>
+      <label class="field"><span>投屏内容</span>
+        <select id="f-source-mode">
+          <option value="screen">整屏共享（全屏）</option>
+          <option value="window">指定程序窗口</option>
+        </select>
+      </label>
+      <label class="field"><span>选择程序窗口</span>
+        <span class="codebox">
+          <select id="f-window-id" style="width:186px"></select>
+          <button class="btn small" id="btn-windows" type="button">刷新列表</button>
+        </span>
+      </label>
+      <p class="hint">整屏共享 = 整个桌面画面；指定程序窗口 = 只抓取所选程序窗口的内容（窗口被遮挡也能看；窗口最小化或关闭时临时回退整屏）。点「刷新列表」重新扫描当前打开的窗口，保存后下一帧生效。</p>
+    </section>
+
+    <section class="card">
+      <h2>访问码</h2>
+      <label class="field"><span>启用访问码</span><input id="f-auth" type="checkbox"></label>
+      <label class="field"><span>访问码内容</span>
+        <span class="codebox"><input id="f-token" type="text" maxlength="32" placeholder="留空自动生成"><button class="btn small" id="btn-gen" type="button">随机</button></span>
+      </label>
+      <p class="hint">开启后，Windows 必须用带 <code>?k=访问码</code> 的完整地址打开；关闭后同一局域网内知道地址即可观看。访问码留空保存时会自动生成 6 位随机码。修改立即生效，已打开的观看页需用新地址刷新。</p>
+    </section>
+
+    <section class="card">
+      <h2>运行状态</h2>
+      <dl class="stats">
+        <div><dt>输出画面</dt><dd id="st-size">—</dd></div>
+        <div><dt>实测帧率</dt><dd id="st-fps">—</dd></div>
+        <div><dt>观看人数</dt><dd id="st-clients">—</dd></div>
+        <div><dt>编码耗时</dt><dd id="st-enc">—</dd></div>
+      </dl>
+      <div class="watch">
+        <span class="muted small">当前观看地址（发给 Windows 电脑）</span>
+        <a id="watch-link" target="_blank" href="/">—</a>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>修改后台密码</h2>
+      <label class="field"><span>当前密码</span><input id="p-old" type="password" autocomplete="current-password"></label>
+      <label class="field"><span>新密码</span><input id="p-new" type="password" autocomplete="new-password" placeholder="6~64 位"></label>
+      <label class="field"><span>确认新密码</span><input id="p-new2" type="password" autocomplete="new-password"></label>
+      <button class="btn" id="btn-pass" type="button">修改密码</button>
+      <div class="msg" id="p-msg"></div>
+      <p class="hint">密码只保存加盐哈希（PBKDF2-SHA256），存在 SQLite 数据库里，不存明文。忘记密码时：停掉服务后删除 <code>screen-share.db</code> 再启动，会恢复默认设置和默认密码 admin。</p>
+    </section>
+
+    <section class="card">
+      <h2>最近操作</h2>
+      <ul class="logs" id="log-list"><li class="muted">加载中…</li></ul>
+      <p class="hint">后台登录、修改设置、修改密码、退出等记录保存在数据库 <code>logs</code> 表（保留最近 300 条）。</p>
+    </section>
+  </main>
+
+  <footer class="savebar">
+    <span class="msg" id="m-msg"></span>
+    <button class="btn primary" id="btn-save" type="button">保存并应用</button>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var loginView = $("login-view"), appView = $("app-view");
+  var state = { cfg: null, windows: [] };
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+
+  async function api(path, opts) {
+    var r = await fetch(path, Object.assign({ cache: "no-store", credentials: "same-origin" }, opts || {}));
+    var body = null;
+    try { body = await r.json(); } catch (e) {}
+    return { status: r.status, ok: r.ok, body: body };
+  }
+
+  function showLogin(msg) {
+    appView.classList.add("hidden");
+    loginView.classList.remove("hidden");
+    $("lg-msg").textContent = msg || "";
+    $("lg-pass").value = "";
+    $("lg-pass").focus();
+  }
+  function showApp(username) {
+    loginView.classList.add("hidden");
+    appView.classList.remove("hidden");
+    $("who").textContent = "当前账号：" + username;
+  }
+
+  // ---------------- 登录 / 退出 ----------------
+  $("login-form").addEventListener("submit", async function (e) {
+    e.preventDefault();
+    var btn = $("lg-btn");
+    btn.disabled = true;
+    $("lg-msg").textContent = "";
+    var r = await api("/api/admin/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: $("lg-user").value.trim(), password: $("lg-pass").value })
+    });
+    btn.disabled = false;
+    if (!r.ok || !r.body || !r.body.ok) {
+      $("lg-msg").textContent = (r.body && r.body.error) || "登录失败，请稍后再试";
+      $("lg-pass").select();
+      return;
+    }
+    showApp(r.body.username || "admin");
+    await loadConfig();
+    pollStats();
+  });
+  $("btn-logout").onclick = async function () {
+    await api("/api/admin/logout", { method: "POST" });
+    clearInterval(statTimer);
+    showLogin("已退出登录");
+  };
+
+  // ---------------- 读取 / 填充配置 ----------------
+  function updateWatchLink(c) {
+    var url = location.origin + "/" + (c.access_code_enabled && c.access_code ? "?k=" + encodeURIComponent(c.access_code) : "");
+    $("watch-link").textContent = url;
+    $("watch-link").href = url;
+    $("open-watch").href = url;
+  }
+
+  function fillConfig(c) {
+    state.cfg = c;
+    $("f-fps").value = c.fps;
+    var sel = $("f-width");
+    var vals = Array.prototype.map.call(sel.options, function (o) { return o.value; });
+    if (vals.indexOf(String(c.width)) < 0) {
+      var o = document.createElement("option");
+      o.value = String(c.width);
+      o.textContent = c.width + "（当前）";
+      sel.appendChild(o);
+    }
+    sel.value = String(c.width);
+    $("f-quality").value = c.quality;
+    $("v-quality").textContent = c.quality;
+    $("f-cursor").checked = !!c.cursor;
+    $("f-auth").checked = !!c.access_code_enabled;
+    $("f-token").value = c.access_code || "";
+    $("f-token").disabled = !c.access_code_enabled;
+    $("btn-gen").disabled = !c.access_code_enabled;
+    $("f-source-mode").value = c.source_mode === "window" ? "window" : "screen";
+    renderWindowOptions(c.window_id || "");
+    updateSourceModeUI();
+    updateWatchLink(c);
+  }
+
+  // ---------------- 投屏来源（整屏 / 指定程序窗口） ----------------
+  function renderWindowOptions(selectedId) {
+    var sel = $("f-window-id");
+    var wins = state.windows || [];
+    var found = false;
+    var html = selectedId ? "" : '<option value="">请选择窗口…</option>';
+    wins.forEach(function (w) {
+      var label = (w.title || "未命名窗口") + " · " + (w.class || "") + " (" + w.width + "×" + w.height + ")";
+      if (w.id === selectedId) found = true;
+      html += '<option value="' + esc(w.id) + '">' + esc(label) + "</option>";
+    });
+    if (selectedId && !found) {
+      html = '<option value="' + esc(selectedId) + '">当前已选窗口（不在列表中: ' + esc(selectedId) + "）</option>" + html;
+    }
+    if (!wins.length && !selectedId) html = '<option value="">未发现可投屏窗口</option>';
+    sel.innerHTML = html;
+    sel.value = selectedId || "";
+  }
+
+  function updateSourceModeUI() {
+    var on = $("f-source-mode").value === "window";
+    $("f-window-id").disabled = !on;
+    $("btn-windows").disabled = !on;
+  }
+
+  async function loadSources(preferId) {
+    var sel = $("f-window-id");
+    var want = preferId !== undefined ? preferId : (sel.value || (state.cfg && state.cfg.window_id) || "");
+    var r = await api("/api/admin/sources");
+    if (r.status === 401) return;
+    if (r.ok && r.body) {
+      state.windows = r.body.windows || [];
+      renderWindowOptions(want);
+      updateSourceModeUI();
+    }
+  }
+
+  $("f-source-mode").addEventListener("change", function () {
+    updateSourceModeUI();
+    if (this.value === "window" && !state.windows.length) loadSources($("f-window-id").value);
+  });
+  $("btn-windows").onclick = function () { loadSources(); };
+
+  async function loadConfig() {
+    var r = await api("/api/admin/config");
+    if (r.status === 401) { showLogin("登录已过期，请重新登录"); return; }
+    if (r.ok && r.body) {
+      fillConfig(r.body);
+      await loadSources(r.body.window_id || "");
+    }
+  }
+
+  // ---------------- 表单交互 ----------------
+  $("f-quality").addEventListener("input", function () {
+    $("v-quality").textContent = $("f-quality").value;
+  });
+  $("f-auth").addEventListener("change", function () {
+    var on = $("f-auth").checked;
+    $("f-token").disabled = !on;
+    $("btn-gen").disabled = !on;
+    if (on && !$("f-token").value.trim()) setMsg("访问码留空时，保存会自动生成 6 位随机码", false);
+  });
+  $("btn-gen").onclick = function () {
+    var chars = "abcdefghjkmnpqrstuvwxyz23456789", out = "";
+    var buf = new Uint32Array(6);
+    crypto.getRandomValues(buf);
+    for (var i = 0; i < 6; i++) out += chars[buf[i] % chars.length];
+    $("f-token").value = out;
+    setMsg("已生成新的随机访问码，点击「保存并应用」后生效", false);
+  };
+
+  function setMsg(text, err) {
+    var m = $("m-msg");
+    m.textContent = text || "";
+    m.className = "msg" + (err ? " err" : "");
+  }
+
+  // ---------------- 保存设置 ----------------
+  $("btn-save").onclick = async function () {
+    var btn = $("btn-save");
+    btn.disabled = true;
+    setMsg("保存中…", false);
+    var srcMode = $("f-source-mode").value;
+    var winId = $("f-window-id").value;
+    if (srcMode === "window" && !winId) {
+      btn.disabled = false;
+      setMsg("请选择要投屏的程序窗口（可点「刷新列表」重新扫描）", true);
+      return;
+    }
+    var body = {
+      fps: parseInt($("f-fps").value, 10) || 12,
+      width: parseInt($("f-width").value, 10) || 0,
+      quality: parseInt($("f-quality").value, 10) || 75,
+      cursor: !!$("f-cursor").checked,
+      access_code_enabled: !!$("f-auth").checked,
+      access_code: $("f-token").value.trim(),
+      source_mode: srcMode,
+      window_id: winId
+    };
+    var r = await api("/api/admin/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    btn.disabled = false;
+    if (r.status === 401) { showLogin("登录已过期，请重新登录"); return; }
+    if (!r.ok || !r.body || r.body.error) {
+      setMsg("保存失败：" + ((r.body && r.body.error) || ("HTTP " + r.status)), true);
+      return;
+    }
+    fillConfig(r.body);
+    setMsg("已保存并应用：" + r.body.out_width + "×" + r.body.out_height + " @ ≤" + r.body.fps + "fps，画质 " + r.body.quality +
+      "，" + (r.body.source_mode === "window" ? "投屏窗口 " + r.body.window_id : "整屏共享") +
+      "，访问码" + (r.body.access_code_enabled ? "已开启（" + r.body.access_code + "）" : "已关闭"), false);
+    loadStats();
+    loadLogs();
+  };
+
+  // ---------------- 运行状态 ----------------
+  async function loadStats() {
+    var r = await api("/api/admin/stats");
+    if (!r.ok || !r.body) return;
+    var s = r.body;
+    $("st-size").textContent = s.width + "×" + s.height;
+    $("st-fps").textContent = (s.fps || 0).toFixed(1) + " fps（上限 " + s.target_fps + "）";
+    $("st-clients").textContent = s.clients + " 人";
+    $("st-enc").textContent = (s.encode_ms || 0).toFixed(1) + " ms/帧";
+  }
+  var statTimer = null;
+  function pollStats() {
+    clearInterval(statTimer);
+    loadStats();
+    loadLogs();
+    var tick = 0;
+    statTimer = setInterval(function () {
+      if (appView.classList.contains("hidden")) return;
+      loadStats();
+      if (++tick % 5 === 0) loadLogs();
+    }, 2000);
+  }
+
+  // ---------------- 最近操作（logs 表） ----------------
+  async function loadLogs() {
+    var r = await api("/api/admin/logs");
+    var ul = $("log-list");
+    if (!r.ok || !Array.isArray(r.body)) return;
+    ul.innerHTML = "";
+    if (!r.body.length) {
+      var li0 = document.createElement("li");
+      li0.className = "muted";
+      li0.textContent = "暂无记录";
+      ul.appendChild(li0);
+      return;
+    }
+    r.body.forEach(function (e) {
+      var li = document.createElement("li");
+      var t = document.createElement("span");
+      t.className = "lt";
+      t.textContent = (e.time || "").slice(5);
+      var a = document.createElement("span");
+      a.className = "la";
+      a.textContent = e.action || "";
+      var d = document.createElement("span");
+      d.className = "ld";
+      d.textContent = e.detail || "";
+      li.appendChild(t); li.appendChild(a); li.appendChild(d);
+      ul.appendChild(li);
+    });
+  }
+
+  // ---------------- 修改密码 ----------------
+  $("btn-pass").onclick = async function () {
+    var msg = $("p-msg");
+    msg.className = "msg";
+    msg.textContent = "";
+    var o = $("p-old").value, n = $("p-new").value, n2 = $("p-new2").value;
+    if (!o || !n) { msg.className = "msg err"; msg.textContent = "请填写当前密码和新密码"; return; }
+    if (n !== n2) { msg.className = "msg err"; msg.textContent = "两次输入的新密码不一致"; return; }
+    var btn = $("btn-pass");
+    btn.disabled = true;
+    var r = await api("/api/admin/password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ old_password: o, new_password: n })
+    });
+    btn.disabled = false;
+    if (r.status === 401) { showLogin("登录已过期，请重新登录"); return; }
+    if (!r.ok || !r.body || !r.body.ok) {
+      msg.className = "msg err";
+      msg.textContent = (r.body && r.body.error) || "修改失败";
+      return;
+    }
+    msg.className = "msg ok";
+    msg.textContent = "密码已修改，下次请用新密码登录";
+    $("p-old").value = "";
+    $("p-new").value = "";
+    $("p-new2").value = "";
+    loadLogs();
+  };
+
+  // ---------------- 启动 ----------------
+  (async function init() {
+    var r = await api("/api/admin/session");
+    if (r.ok && r.body && r.body.logged_in) {
+      showApp(r.body.username || "admin");
+      await loadConfig();
+      pollStats();
+    } else {
+      showLogin("");
+    }
+  })();
+})();
+</script>
+</body>
+</html>

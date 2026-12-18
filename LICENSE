@@ -1,0 +1,100 @@
+屏幕共享（Screen Sharing）源码非商业禁止演绎许可协议 v1.0
+Screen Sharing Source-Available Non-Commercial No-Derivatives License v1.0
+
+版权所有 (c) 2026 kaysarsoft（凯撒）
+Copyright (c) 2026 kaysarsoft (Kai Sa)
+项目地址：https://gitee.com/kaysarsoft/screen-sharing
+保留所有权利 (ALL RIGHTS RESERVED)
+
+================================================================
+【重要说明】
+本协议不是 OSI（开放源代码促进会）认可的开源许可证。本项目属于
+“源码可见（Source-Available）”项目：源代码公开仅供学习、查阅和
+非商业使用，作者保留本协议未明确授予的一切权利。
+
+IMPORTANT:
+This is NOT an OSI-approved open source license. This project is
+source-available: the source code is public only for reading, learning
+and non-commercial use. All rights not expressly granted are reserved
+by the copyright owner.
+================================================================
+
+一、定义
+
+1. “本软件”指本仓库（https://gitee.com/kaysarsoft/screen-sharing）
+   中的全部内容，包括但不限于源代码、文档、脚本、页面、配置示例、
+   资源文件及其编译产物、后续更新版本。
+2. “商业使用”指以直接或间接获取经济利益为目的的使用，包括但不限于
+   销售、出租、许可、收费服务、付费产品或项目集成、企业内部生产
+   经营使用，以及通过广告、打赏、会员、云服务、技术支持等方式获利。
+3. “二次开发”指对本软件进行修改、改编、翻译、重构、拆分、合并
+   （merge）、制作衍生作品，或将本软件的全部或部分代码用于其他
+   项目。
+4. “作者”指本软件的版权所有者 kaysarsoft（凯撒）。
+
+二、允许的行为
+
+在遵守本协议全部条款的前提下，你可以：
+1. 获取、阅读、学习、研究本软件的源代码；
+2. 在非商业目的下，以未经修改的完整原样形式运行本软件；
+3. 在非商业目的下，以未经修改的完整原样形式复制、分发本软件，
+   但必须同时保留完整的版权声明、本协议全文及项目来源链接，且
+   不得暗示作者为你的使用、产品或服务提供担保或背书。
+
+三、禁止的行为
+
+未经作者事先书面授权，你不得实施以下任何行为：
+1. 商业使用：以任何商业目的使用本软件的全部或部分内容；
+2. 二次开发：对本软件进行修改、改编、翻译、重构、拆分、合并或
+   制作衍生作品；
+3. 发布、传播、销售、出租或以任何方式提供基于本软件修改或衍生的
+   版本；
+4. 移除、遮挡、篡改本软件的版权声明、作者署名、本协议或项目
+   来源链接；
+5. 通过任何方式规避、绕过上述限制。
+
+四、商业授权与例外
+
+1. 作者本人及其书面授权的主体不受上述限制；
+2. 如需商业使用、二次开发或获取其他授权，必须事先联系作者并取得
+   书面许可；
+3. 为向作者反馈问题、提交缺陷报告或改进建议而阅读源代码，不视为
+   违反本协议，但不得据此发布修改版本或衍生作品。
+
+五、协议终止
+
+你违反本协议任何条款时，本协议授予你的全部许可自动终止。你应当
+立即停止使用本软件，并删除、销毁所持有的全部本软件副本（包括
+修改版本和衍生作品）。
+
+六、免责声明
+
+本软件按“现状”提供，不附带任何明示或暗示的担保，包括但不限于
+适销性、特定用途适用性及不侵权担保。在适用法律允许的最大范围内，
+作者不对因使用或无法使用本软件而产生的任何直接、间接、偶然、
+特殊或后果性损失承担责任。
+
+七、法律适用与争议解决
+
+本协议的订立、效力、解释、履行及争议解决均适用中华人民共和国
+法律。因本协议引起的或与之相关的争议，双方应友好协商解决；协商
+不成的，任何一方均可向作者所在地有管辖权的人民法院提起诉讼。
+
+八、其他
+
+本协议未明确授予的权利均由作者保留。本协议条款的任何部分被认定
+无效或不可执行的，不影响其余条款的效力。
+
+----------------------------------------------------------------
+English Translation (for reference only; the Chinese version prevails)
+
+You may view, learn from, run and redistribute unmodified copies of
+this software for NON-COMMERCIAL purposes only, provided that you keep
+the copyright notice, this license and the source link intact.
+You may NOT use this software for any commercial purpose, and you may
+NOT modify, adapt, translate, refactor, merge, create derivative works
+from, or distribute modified versions of this software without the
+author's prior written permission. All rights not expressly granted
+are reserved by the copyright owner.
+For commercial licensing or other permissions, contact the author:
+https://gitee.com/kaysarsoft

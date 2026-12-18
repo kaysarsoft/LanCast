@@ -1,0 +1,232 @@
+# 局域网屏幕共享 · Go 版（多端模式）
+
+> **许可协议（重要）**：本项目源代码公开，但**禁止商业使用**、**禁止二次开发（修改、改编、制作衍生作品）及分发衍生作品**，详见 [LICENSE](LICENSE)。本项目属于“源码可见（Source-Available）”项目，**不是 OSI 认可的开源许可证**；如需商业使用或二次开发，请联系作者取得书面授权。
+
+把本机（银河麒麟 V10，Wayland/XWayland 桌面）的屏幕实时共享给同一局域网内的 **Windows / 手机 / 平板 / 其它原生客户端**。  
+观看端不用装任何软件，浏览器打开一个网址即可观看（只读，不传键盘鼠标）；后台可管理访问码、清晰度、帧率、指针与操作日志。
+
+工程采用模块化分层结构：`cmd` → `internal/bootstrap` → `internal/server`（Gin 路由 + handles + middlewares）→ `internal/op`（业务存储）→ `internal/model` + `internal/db`（GORM + SQLite）→ `internal/conf`；抓屏/渲染/广播在 `internal/capture`，通用工具在 `pkg/utils`，前端静态资源内嵌（`internal/server/web`），编译后是 **单文件可执行程序**。
+
+## 多端模式设计
+
+```
+                        ┌──────────── 服务端（本机，采集端） ────────────┐
+                        │ capture(X11/XFixes) → render(缩放/指针/JPEG)   │
+                        │        → hub（一帧广播） → Gin HTTP + SQLite   │
+                        └───────────────────┬───────────────────────────┘
+              ┌─────────────────────────────┼──────────────────────────────┐
+              ▼                             ▼                              ▼
+   观看端（多终端同时在线）          管理端（浏览器）              开放 API / 原生客户端
+   Windows / 手机 / 平板          /admin 后台页面               /api/v1/info 服务发现
+   浏览器：/、/stream              Cookie 会话登录               /api/v1/stream、/stats
+   PC / 手机自适应观看页          改访问码/清晰度/密码           Bearer token（登录返回）
+```
+
+- **观看端 Web**：`/` 是自适应观看页（`viewport` + 移动端媒体查询），Windows Edge/Chrome、手机、平板浏览器都能直接打开；`/stream` 为 `multipart/x-mixed-replace` 的 MJPEG 实时流。一个抓屏协程编码一帧，`hub` 同时广播给所有在线观看端。
+- **管理端 Web**：`/admin` 独立后台页面（账号登录、访问码开关/内容、清晰度/画质/帧率/指针、投屏来源（整屏或指定程序窗口）、运行状态、最近操作、修改密码）。
+- **原生 / 第三方客户端**：统一走 `/api/v1/*`；`GET /api/v1/info` 无需登录即可发现能力与端点；观看访问码可用 `?k=`、`X-Share-Token` 或 `Authorization: Bearer <访问码>`；后台登录返回 `token`（同时下发 Cookie），后续用 `Authorization: Bearer <token>` 即可，不依赖浏览器 Cookie。
+- **向后兼容**：旧地址 `/api/stats`、`/api/admin/*`、`/api/config` 全部保留；客户端可逐步迁移到 `/api/v1`。
+
+## 目录结构
+
+```
+screen-share-go/
+├── main.go                       仅调用 cmd.Execute()
+├── cmd/
+│   ├── root.go                   cobra 根命令（版本、Use、RunE）
+│   └── server.go                 启动参数（--db/--port/--no-auth/...）→ bootstrap.Run
+├── internal/
+│   ├── bootstrap/
+│   │   ├── bootstrap.go          启动编排：DB → 配置 → 抓屏 → 路由 → 横幅 → 优雅退出
+│   │   └── capture.go            抓屏主循环（空闲挂起、变化检测、按帧率节拍）
+│   ├── conf/
+│   │   ├── config.go             Config / 默认值 / 校验 / ConfigPatch / 命令行覆盖
+│   │   ├── const.go              版本号、默认后台账号、会话时长等常量
+│   │   └── token.go              随机访问码生成
+│   ├── model/models.go           GORM 模型：Setting / Admin / Session / Log
+│   ├── db/db.go                  GORM + SQLite 初始化、WAL、AutoMigrate
+│   ├── op/
+│   │   ├── init.go               首次建库导入旧 config.json
+│   │   ├── setting.go            设置读写（settings 表）与运行时配置更新
+│   │   ├── password.go           PBKDF2 哈希、默认账号、校验/生成哈希
+│   │   ├── session.go            后台会话（sessions 表，重启不掉登录）
+│   │   └── log.go                操作日志（logs 表，保留最近 300 条）
+│   ├── capture/
+│   │   ├── capture.go            cgo 调 X11：整屏/指定窗口抓取、窗口枚举（_NET_CLIENT_LIST）、XFixes 指针
+│   │   ├── render.go             双线性缩放、指针叠加、JPEG 编码
+│   │   └── hub.go                帧分发中心（一帧广播给所有观看端）
+│   └── server/
+│       ├── router.go             路由装配：观看端 / 管理端 / 开放 API v1
+│       ├── middlewares/
+│       │   ├── access.go         观看访问码校验（?k= / X-Share-Token / Bearer）
+│       │   └── admin.go          后台会话校验（Cookie / Bearer）
+│       ├── handles/              base/index/stats/stream/auth/config/admin/sources 接口实现
+│       └── web/                  embed.go + static/index.html + static/admin.html
+├── pkg/utils/net.go              局域网 IP 探测等通用工具
+├── screen-share.db               SQLite 数据库（唯一数据源）
+├── config.json.bak               旧版 JSON 配置（首次建库自动导入后改名留档）
+├── build.sh / start.sh / stop.sh
+```
+
+## 快速开始
+
+```bash
+cd screen-share-go
+bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动编译
+```
+
+启动后终端会打印地址，例如：
+
+- 观看地址（Windows / 手机 / 平板）：`http://<本机IP>:5678/`
+- 后台管理：`http://<本机IP>:5678/admin`，账号 **admin**，默认密码见 `internal/conf/const.go` 的 `DefaultAdminPassword`（首次登录后请立即修改）
+- 开放 API 发现：`http://<本机IP>:5678/api/v1/info`
+
+观看页操作：按 `F` 全屏、`空格` 暂停、`M` 切换 1:1。停止共享：执行 `bash stop.sh`。
+
+## 数据库（SQLite + GORM）
+
+数据库文件默认 `screen-share-go/screen-share.db`（`--db` 可改），WAL 模式，GORM 自动建表/迁移（兼容旧版库表结构）。
+
+| 表          | 字段                                                         | 存放内容                                                                         |
+| ---------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `settings` | `key`, `value`                                             | 运行设置：`listen` / `display` / `fps` / `width` / `quality` / `cursor` / `token` / `source_mode` / `window_id` |
+| `admins`   | `id=1`, `username`, `pass_salt`, `pass_hash`, `updated_at` | 后台账号与加盐密码哈希（不存明文）                                                            |
+| `sessions` | `id`, `username`, `created_at`, `expires_at`               | 后台登录会话（32 字节随机 ID，12 小时有效，重启后仍有效）                                            |
+| `logs`     | `id`, `ts`, `action`, `detail`                             | 后台操作日志（登录/失败、改设置、改密码、退出；保留最近 300 条）                                          |
+
+- **首次启动**：自动建库建表；若目录里存在旧版 `config.json`，会把设置与后台账号哈希导入数据库，随后旧文件改名为 `config.json.bak`（之后数据库是唯一数据源）。
+- **命令行参数**（`--port`、`--no-auth` 等）只对本次运行生效，不回写数据库；后台页面「保存并应用」才写入 `settings` 表。
+- **忘记后台密码**：停服务后删除 `screen-share.db`（连同 `-wal` / `-shm`）再启动，恢复默认设置和默认密码；或用 SQLite 工具改 `admins` 表。
+
+## 后台管理（/admin）
+
+浏览器打开 `http://<本机IP>:5678/admin`，用账号 `admin` 和当前密码登录后可以：
+
+| 功能         | 说明                                                        |
+| ---------- | --------------------------------------------------------- |
+| 访问码开关      | 启用后观看地址必须带访问码；关闭后局域网内知道地址即可观看                             |
+| 访问码内容      | 自定义（1~32 位、不含空白），留空保存自动生成 6 位随机码；「随机」按钮可现场生成              |
+| 清晰度 / 输出宽度 | 原始分辨率(2160×1440) / 1920 / 1600 / 1440 / 1280 / 1024 / 800 |
+| JPEG 画质    | 30–95 滑杆，越高越清晰、越费带宽                                       |
+| 帧率上限       | 1–60 fps                                                  |
+| 叠加鼠标指针     | 开 / 关                                                     |
+| 投屏来源       | **整屏共享（全屏）** 或 **指定程序窗口**；列出当前可抓取的窗口（标题/类名/尺寸），点「刷新列表」重新扫描；指定窗口被遮挡也能看，最小化/关闭时临时回退整屏 |
+| 运行状态       | 实时输出分辨率、实测帧率、观看人数、编码耗时、当前观看地址（每 2 秒刷新）                    |
+| 修改后台密码     | 输入当前密码 + 新密码（6~64 位），保存为新的加盐哈希，其它设备会话自动失效                 |
+| 最近操作       | 显示 `logs` 表里的最近记录（每 10 秒刷新）                               |
+
+所有设置**保存即生效**（写入 SQLite，无需重启）；修改访问码后，已打开的观看页需用新地址刷新。
+
+**账号安全**：密码只保存 `PBKDF2-HMAC-SHA256`（10 万次迭代 + 16 字节随机盐）哈希；会话是 32 字节随机 ID，Cookie 为 `HttpOnly + SameSite=Lax`（12 小时），也支持 `Authorization: Bearer`；登录失败延迟 0.35 秒。
+
+## HTTP 接口（多端统一）
+
+| 方法与路径                                             | 鉴权         | 作用                                                          |
+| ------------------------------------------------- | ---------- | ----------------------------------------------------------- |
+| `GET /api/v1/info`                                | 无          | 多端发现：版本、模式、是否需访问码、画面尺寸、端点列表                                 |
+| `GET /`                                           | 观看访问码（若启用） | 观看页（PC/手机/平板自适应）                                            |
+| `GET /stream`（v1：`/api/v1/stream`）                | 观看访问码（若启用） | MJPEG 实时流 `multipart/x-mixed-replace`                       |
+| `GET /api/stats`（v1：`/api/v1/stats`）              | 观看访问码（若启用） | 状态：帧率、耗时、观看人数、输出尺寸                                          |
+| `GET /admin`                                      | 无（页面内登录）   | 后台管理页                                                       |
+| `POST /api/admin/login`（v1：`/api/v1/admin/login`） | 无          | `{username,password}` → 下发 Cookie 并返回 `{ok,username,token}` |
+| `POST /api/admin/logout`（v1 同）                    | 会话（可选）     | 退出登录、删除会话、清 Cookie                                          |
+| `GET /api/admin/session`（v1 同）                    | 无          | `{logged_in, username}`                                     |
+| `GET /api/admin/stats`（v1 同）                      | 后台会话       | 后台运行状态（不受观看访问码限制）                                           |
+| `GET /api/admin/config`（v1 同）                     | 后台会话       | 查看配置（含输出尺寸、访问码状态、数据库路径）                                     |
+| `PUT/POST /api/admin/config`（v1 同）                | 后台会话       | 修改配置（只传要改的字段），立即生效并写入 `settings` 表                          |
+| `GET /api/admin/logs`（v1 同）                       | 后台会话       | 最近 12 条操作日志（`logs` 表）                                       |
+| `POST /api/admin/password`（v1 同）                  | 后台会话       | `{old_password,new_password}` 修改密码并踢其它会话                    |
+| `GET /api/admin/sources`（v1 同）                    | 后台会话       | 当前投屏来源（`source_mode`/`window_id`）与可抓取的窗口列表（`windows`）        |
+| `GET/PUT/POST /api/config`                        | 后台会话       | 兼容旧地址，行为同 `/api/admin/config`                               |
+
+鉴权方式：
+
+- **观看访问码**：`?k=<访问码>`、请求头 `X-Share-Token: <访问码>` 或 `Authorization: Bearer <访问码>`（当访问码为空时全部放行）。
+- **后台会话**：浏览器 Cookie `ss_admin`，或请求头 `Authorization: Bearer <登录返回的 token / 会话 ID>`。
+
+```bash
+# 登录并把返回的 token 存到变量（原生客户端用 Bearer；浏览器自动用 Cookie）
+TOKEN=$(curl -s -X POST http://127.0.0.1:5678/api/v1/admin/login \
+  -H 'Content-Type: application/json' -d '{"username":"admin","password":"当前密码"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])')
+
+# 开启访问码（自定义），并把清晰度改成 1280 / 画质 70 / 15fps
+curl -s -X PUT http://127.0.0.1:5678/api/v1/admin/config \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"access_code_enabled":true,"access_code":"abc123","width":1280,"quality":70,"fps":15}'
+
+# 投屏指定程序窗口（窗口 id 从 /api/admin/sources 获取）；切回整屏用 {"source_mode":"screen"}
+curl -s -X PUT http://127.0.0.1:5678/api/v1/admin/config \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"source_mode":"window","window_id":"0x4e00004"}'
+
+# 观看端原生客户端：带 Bearer 访问码读状态 / 拉流
+curl -s http://127.0.0.1:5678/api/v1/stats -H 'Authorization: Bearer abc123'
+curl -s http://127.0.0.1:5678/api/v1/stream -H 'Authorization: Bearer abc123' -o stream.mjpeg
+
+# 发现服务能力（无需鉴权）
+curl -s http://127.0.0.1:5678/api/v1/info
+```
+
+`access_code` 传空但 `access_code_enabled:true` 时会自动生成 6 位随机访问码；越界参数会被收敛（如 fps 999 → 60）；`source_mode` 只支持 `screen` / `window`，选 `window` 必须带 `window_id`；修改 `listen`/`display` 返回 400 提示需重启。
+
+## 命令行参数（cobra）
+
+| 参数                      | 默认              | 说明                                  |
+| ----------------------- | --------------- | ----------------------------------- |
+| `--db screen-share.db`  | screen-share.db | SQLite 数据库文件路径，不存在时自动创建             |
+| `--config config.json`  | config.json     | 旧版 JSON 配置路径，仅首次建库时导入（导入后改名 `.bak`） |
+| `--port 5678`           | 数据库值            | 等价于 `--listen 0.0.0.0:端口`，只对本次运行生效  |
+| `--listen 0.0.0.0:5678` | 数据库值            | 监听地址，只对本次运行生效                       |
+| `--display :0`          | 数据库值/`:0`       | 要抓取的 X 显示，只对本次运行生效                  |
+| `--fps 12`              | 12              | 目标帧率上限（1–60）                        |
+| `--width 1440`          | 1440            | 输出画面宽度，`0` = 原始分辨率 2160×1440        |
+| `--quality 75`          | 75              | JPEG 质量（1–95）                       |
+| `--cursor=false`        | true            | 关掉鼠标指针叠加                            |
+| `--no-auth`             | –               | 本次启动强制关闭访问码（不改写数据库）                 |
+| `--token <码>`           | –               | 本次启动设置访问码（不改写数据库）                   |
+| `--version`             | –               | 显示版本号                               |
+
+## 想改后端代码时改哪里
+
+| 想做的事                            | 改哪里                                                               |
+| ------------------------------- | ----------------------------------------------------------------- |
+| 改默认端口 / 帧率 / 画质 / 默认访问码         | `internal/conf/config.go` 的 `DefaultConfig()`                     |
+| 改版本号 / 默认后台账号密码 / 会话时长 / 哈希迭代次数 | `internal/conf/const.go`                                          |
+| 改数据库表结构、日志保留条数                  | `internal/model/models.go`、`internal/op/log.go`                   |
+| 改登录逻辑、新增后台接口                    | `internal/server/handles/`；路由在 `internal/server/router.go`        |
+| 改鉴权（访问码 / 后台会话）                 | `internal/server/middlewares/access.go`、`admin.go`                |
+| 改启动流程 / 横幅                      | `internal/bootstrap/bootstrap.go`、`cmd/server.go`                 |
+| 改抓屏方式、多显示器、区域裁剪                 | `internal/capture/capture.go`（C 部分在顶部）                            |
+| 改缩放算法、指针样式、JPEG 参数              | `internal/capture/render.go`                                      |
+| 改抓屏循环、帧率节拍、空闲策略                 | `internal/bootstrap/capture.go`                                   |
+| 改广播 / 多客户端逻辑                    | `internal/capture/hub.go`                                         |
+| 改后台界面 / 观看页                     | `internal/server/web/static/admin.html`、`index.html`（改完重新编译才内嵌生效） |
+
+改完执行 `bash build.sh` 重新编译即可（如 Go 装在 `~/.local/go`，脚本会自动找到）。
+
+## 编译环境与依赖
+
+- Go 1.25+、gcc、libX11 运行库（系统自带）。
+- Web 框架：**Gin**（路由 / 中间件 / JSON）；ORM：**GORM + gorm.io/driver/sqlite**（底层 mattn/go-sqlite3，cgo 编译）；CLI：**Cobra**；前端通过 `go:embed` 内嵌。
+- XFixes 用 `dlopen("libXfixes.so.3")` 动态加载，不需要 `-dev` 头文件和软链接；没装 XFixes 也能跑，只是没有鼠标指针。
+- 编译命令见 `build.sh`：`CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o screen-share-server .`
+
+## 常见问题
+
+- **Windows 打不开/没反应**：先看本机 IP 是否变了（`hostname -I`，例如 `192.168.x.x`），以启动横幅打印的地址为准；确认两台设备在同一局域网；若后台开启了访问码，地址必须带 `?k=访问码`。
+- **打不开后台 / 忘记密码**：后台地址是 `http://<IP>:5678/admin`；忘记密码按上面「数据库」一节删除 `screen-share.db` 后重启恢复默认。
+- **画面卡/帧率低**：机器负载高时会掉帧；在后台把清晰度调小（如 1280）或画质调低立竿见影。
+- **无观看者时**：服务不抓屏不编码，几乎不占 CPU；有人打开观看页立即恢复，首帧约 0.2–0.6 秒。
+- **端口占用**：`bash start.sh --port 5679`（本次运行生效），或停服务后改数据库里的 listen。
+- **停止服务**：`bash stop.sh`（校验 `/proc/<pid>/cmdline` 后才杀，避免误杀）。
+
+## 许可协议
+
+本项目采用自定义的 **“源码非商业禁止演绎许可协议 v1.0”**（完整条款见 [LICENSE](LICENSE)）：
+
+- **允许**：阅读、学习、研究源代码；非商业目的下原样运行、复制、分发（须保留版权声明、协议全文与来源链接）。
+- **禁止**：任何商业使用（含企业内部生产经营、收费服务、商业产品集成、广告/打赏/会员获利等）；任何二次开发（修改、改编、翻译、重构、拆分、合并、制作衍生作品）及分发衍生版本；移除署名与协议声明。
+- **例外**：作者本人及获得作者书面授权的主体；如需商业使用或二次开发，请联系作者取得书面授权。
+- **性质说明**：本协议不是 OSI 认可的开源许可证，本项目属于“源码可见（Source-Available）”项目。
+
+Copyright (c) 2026 kaysarsoft（凯撒）· https://gitee.com/kaysarsoft/screen-sharing
