@@ -63,6 +63,15 @@ DEFAULT_PORT="5678"
 CLI_PATH="/usr/local/bin/lancast"
 #######################
 
+# 检查 root 权限（菜单/命令中的写操作使用）
+require_root() {
+    if [ "$(id -u)" != "0" ]; then
+        echo -e "${RED_COLOR}错误：该操作需要 root 权限，请使用 ${GREEN_COLOR}sudo lancast${RED_COLOR} 打开管理菜单后重试！${RES}"
+        return 1
+    fi
+    return 0
+}
+
 # 运行服务的桌面用户（抓屏需要 X11 会话权限）
 detect_desktop_user() {
     local u=""
@@ -161,10 +170,10 @@ build_filename() {
     echo "lancast-linux-${ARCH}.tar.gz"
 }
 
-# 权限和环境检查
-if [ "$1" = "-h" ] || [ "$1" = "--help" ] || [ "$1" = "help" ]; then
+# 打印帮助信息
+print_usage() {
     echo "用法: $0 [命令] [安装路径]"
-    echo "  $0                      交互菜单"
+    echo "  $0                      交互菜单（与 alist 一样，直接运行 lancast 即可出现选项）"
     echo "  $0 install [安装路径]    安装 LanCast（默认 /opt/lancast）"
     echo "  $0 update               更新 LanCast（保留 lancast.db）"
     echo "  $0 uninstall            卸载 LanCast（会删除 lancast.db）"
@@ -177,13 +186,47 @@ if [ "$1" = "-h" ] || [ "$1" = "--help" ] || [ "$1" = "help" ]; then
     echo "  LANCAST_USER=<用户名>    指定运行服务的桌面用户（默认 sudo 用户或检测到的桌面用户）"
     echo "  LANCAST_DISPLAY=:0      指定 X 显示"
     echo "  LANCAST_PORT=5678       指定监听端口"
+    echo
+    echo "说明："
+    echo "  安装完成后在任意目录运行 lancast 即可打开管理菜单（1 安装 / 2 更新 / 3 卸载 / 4 状态 /"
+    echo "  5 重置后台密码 / 6 启动 / 7 停止 / 8 重启 / 0 退出）。"
+    echo "  普通用户可以打开菜单和查看状态；安装、更新、卸载、启停、重置密码等写操作需要 root 权限，"
+    echo "  请使用 sudo lancast。"
+}
+
+# 权限和环境检查
+if [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] || [ "${1:-}" = "help" ]; then
+    print_usage
     exit 0
 fi
 
+# 权限检查（与 alist 脚本一致：无参数菜单/状态/日志允许普通用户，其余操作需要 root）
 if [ "$(id -u)" != "0" ]; then
-    echo -e "\r\n${RED_COLOR}错误：请使用 root 权限运行此命令！${RES}\r\n"
-    echo -e "提示：使用 ${GREEN_COLOR}sudo $0 $1${RES} 重试\r\n"
-    exit 1
+    case "${1:-}" in
+        "")
+            # 已安装的 lancast 命令在无终端环境被调用：只打印帮助，不要求 root
+            if [ ! -t 0 ] && [ "$(basename "$0")" = "lancast" ]; then
+                print_usage
+                exit 0
+            fi
+            # 无参数且为交互终端：进入管理菜单（写操作在菜单内再校验 root）
+            if [ -t 0 ]; then
+                :
+            else
+                # 非交互且不是 lancast 命令（如 curl ... | bash）：实际要安装，需要 root
+                echo -e "\r\n${RED_COLOR}错误：安装 LanCast 需要 root 权限！${RES}\r\n"
+                echo -e "提示：使用 ${GREEN_COLOR}sudo bash $0${RES} 重试\r\n"
+                exit 1
+            fi
+            ;;
+        status|logs)
+            ;;
+        *)
+            echo -e "\r\n${RED_COLOR}错误：请使用 root 权限运行此命令！${RES}\r\n"
+            echo -e "提示：使用 ${GREEN_COLOR}sudo $0 $1${RES} 重试\r\n"
+            exit 1
+            ;;
+    esac
 fi
 
 if [ "$ARCH" = "UNKNOWN" ]; then
@@ -445,12 +488,41 @@ EOF
 }
 
 INSTALL_CLI() {
-    if [ -f "$0" ] && [ "$0" != "$CLI_PATH" ]; then
-        if cp "$0" "$CLI_PATH" 2>/dev/null; then
+    # 已经是从 /usr/local/bin/lancast 运行（例如在菜单里重新安装）：无需复制
+    if [ "$0" = "$CLI_PATH" ] && [ -f "$CLI_PATH" ]; then
+        chmod +x "$CLI_PATH" 2>/dev/null
+        return 0
+    fi
+
+    mkdir -p "$(dirname "$CLI_PATH")" 2>/dev/null
+
+    # 常规情况：安装脚本本身是本地文件，直接复制为 lancast 命令
+    local src="$0"
+    case "$(basename "$src")" in
+        bash|sh|dash|zsh|-bash|-sh) src="" ;;
+    esac
+    if [ -n "$src" ] && [ -f "$src" ] && [ "$src" != "$CLI_PATH" ]; then
+        if cp "$src" "$CLI_PATH" 2>/dev/null; then
             chmod +x "$CLI_PATH" 2>/dev/null
             return 0
         fi
     fi
+
+    # 管道执行（curl ... | sudo bash）时没有本地脚本文件：从 Gitee / GitHub 下载管理脚本
+    local url
+    for url in \
+        "https://gitee.com/kaysarsoft/LanCast/raw/master/install.sh" \
+        "${GH_PROXY}https://raw.githubusercontent.com/kaysarsoft/LanCast/master/install.sh" \
+        "https://raw.githubusercontent.com/kaysarsoft/LanCast/master/install.sh"; do
+        if curl -fsSL --connect-timeout 15 --max-time 60 -o "${CLI_PATH}.tmp" "$url" 2>/dev/null \
+            && [ -s "${CLI_PATH}.tmp" ] && head -n1 "${CLI_PATH}.tmp" | grep -q 'bash'; then
+            if mv -f "${CLI_PATH}.tmp" "$CLI_PATH"; then
+                chmod +x "$CLI_PATH" 2>/dev/null
+                return 0
+            fi
+        fi
+        rm -f "${CLI_PATH}.tmp"
+    done
     return 1
 }
 
@@ -504,7 +576,7 @@ SUCCESS() {
         echo -e "${YELLOW_COLOR}服务未能正常启动，请查看日志：journalctl -u ${SERVICE_NAME} -n 30 --no-pager${RES}"
     fi
 
-    echo -e "管理：在任意目录输入 ${GREEN_COLOR}lancast${RES} 打开管理菜单"
+    echo -e "管理：在任意目录输入 ${GREEN_COLOR}lancast${RES} 打开管理菜单（与 alist 一样出现选项）；写操作请用 ${GREEN_COLOR}sudo lancast${RES}"
     echo -e "${YELLOW_COLOR}提示：服务以用户 ${SERVICE_USER} 运行（抓屏需要 X11 桌面会话，DISPLAY=${DISPLAY_NUM}）。${RES}"
     echo -e "${YELLOW_COLOR}      若抓屏失败，请确认桌面已以该用户登录 X11 会话，或用 LANCAST_USER=<桌面用户名> 重新安装。${RES}"
     echo -e "${YELLOW_COLOR}      如果端口无法访问，请检查防火墙是否放行 TCP ${PORT}（如 sudo ufw allow ${PORT}/tcp）。${RES}"
@@ -614,6 +686,10 @@ SHOW_MENU() {
     INSTALL_PATH=$(GET_INSTALLED_PATH)
 
     echo -e "\n欢迎使用 LanCast 管理脚本\n"
+    if [ "$(id -u)" != "0" ]; then
+        echo -e "${YELLOW_COLOR}提示：当前不是 root 用户，可查看菜单和状态；执行安装/更新/卸载/启停/重置密码请用 ${GREEN_COLOR}sudo lancast${RES}"
+        echo
+    fi
     echo -e "${GREEN_COLOR}1、安装 LanCast${RES}"
     echo -e "${GREEN_COLOR}2、更新 LanCast${RES}"
     echo -e "${GREEN_COLOR}3、卸载 LanCast${RES}"
@@ -631,6 +707,7 @@ SHOW_MENU() {
 
     case "$choice" in
         1)
+            require_root || return 1
             INSTALL_PATH='/opt/lancast'
             CHECK
             INSTALL
@@ -639,10 +716,12 @@ SHOW_MENU() {
             return 0
             ;;
         2)
+            require_root || return 1
             UPDATE
             exit 0
             ;;
         3)
+            require_root || return 1
             UNINSTALL
             exit 0
             ;;
@@ -658,22 +737,26 @@ SHOW_MENU() {
             return 0
             ;;
         5)
+            require_root || return 1
             RESET_PASSWORD
             return 0
             ;;
         6)
+            require_root || return 1
             check_installed || return 1
             systemctl start "$SERVICE_NAME"
             echo -e "${GREEN_COLOR}LanCast 已启动${RES}"
             return 0
             ;;
         7)
+            require_root || return 1
             check_installed || return 1
             systemctl stop "$SERVICE_NAME"
             echo -e "${GREEN_COLOR}LanCast 已停止${RES}"
             return 0
             ;;
         8)
+            require_root || return 1
             check_installed || return 1
             systemctl restart "$SERVICE_NAME"
             echo -e "${GREEN_COLOR}LanCast 已重启${RES}"
@@ -702,6 +785,10 @@ if [ $# -eq 0 ]; then
                 sleep 5
             fi
         done
+    elif [ "$(basename "$0")" = "lancast" ]; then
+        # 已安装的 lancast 命令在无终端环境被调用：只打印帮助，避免误触发重新安装
+        print_usage
+        exit 0
     else
         # 非交互（如 curl ... | bash）默认直接安装
         INSTALL_PATH='/opt/lancast'

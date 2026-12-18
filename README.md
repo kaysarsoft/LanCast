@@ -150,10 +150,26 @@ curl -fsSL "https://v4.gh-proxy.org/https://raw.githubusercontent.com/kaysarsoft
 curl -fsSL "https://gitee.com/kaysarsoft/LanCast/raw/master/install.sh" -o install.sh && sudo bash install.sh
 ```
 
-执行后按提示选择下载源即可完成安装；安装完成会显示观看地址、后台地址、默认账号密码与数据文件位置。常用管理命令：
+执行后按提示选择下载源即可完成安装；安装完成会显示观看地址、后台地址、默认账号密码与数据文件位置。
+
+**安装完成后，在任意目录输入 `lancast` 即可出现管理菜单（与 alist 脚本一致，无需额外参数）：**
+
+```text
+欢迎使用 LanCast 管理脚本
+1、安装 LanCast      2、更新 LanCast      3、卸载 LanCast
+4、查看状态          5、重置后台密码
+6、启动 LanCast      7、停止 LanCast      8、重启 LanCast
+0、退出脚本
+```
+
+- 普通用户也可以直接运行 `lancast` 打开菜单、查看状态；选择安装/更新/卸载/启动/停止/重启/重置密码等写操作时，会提示需要 root 权限，改用 `sudo lancast` 即可。
+- `lancast` 命令在安装时自动生成到 `/usr/local/bin/lancast`（脚本通过管道执行时也会自动下载管理脚本）。
+
+常用管理命令：
 
 ```bash
-sudo lancast                  # 打开交互菜单（安装/更新/卸载/启动/停止/重启/状态/重置后台密码）
+lancast                       # 打开交互菜单（普通用户可查看菜单与状态）
+sudo lancast                  # 以 root 打开交互菜单（执行所有管理操作）
 sudo bash install.sh install  # 直接安装（默认 /opt/lancast；可加路径如 sudo bash install.sh install /data）
 sudo bash install.sh update   # 更新（保留 lancast.db）
 sudo bash install.sh uninstall # 卸载（会删除 lancast.db）
