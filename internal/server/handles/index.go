@@ -15,9 +15,16 @@ import (
 
 // Index GET / 观看页（电脑/手机/平板浏览器均可直接观看）。
 func Index(c *gin.Context) {
-	page := bytes.Replace(web.IndexHTML, []byte("__TOKEN__"), []byte(conf.Get().Token), 1)
+	cfg := conf.Get()
+	page := bytes.Replace(web.IndexHTML, []byte("__TOKEN__"), []byte(cfg.Token), 1)
 	// 把当前共享状态写入页面，暂停/停止时打开观看页即可直接显示对应提示，不去请求视频流
 	page = bytes.Replace(page, []byte("__STATE__"), []byte(hubRef().State()), 1)
+	// 把是否开启声音共享写入页面，避免首次加载时声音按钮闪烁
+	audioFlag := []byte("false")
+	if cfg.Audio {
+		audioFlag = []byte("true")
+	}
+	page = bytes.Replace(page, []byte("__AUDIO__"), audioFlag, 1)
 	c.Header("Cache-Control", "no-store")
 	c.Data(http.StatusOK, "text/html; charset=utf-8", page)
 }
@@ -38,6 +45,11 @@ func Info(c *gin.Context) {
 	cfg := conf.Get()
 	sw, sh := dims()
 	ow, oh := conf.OutDims(cfg, sw, sh)
+	audioActive, audioAvail, audioErr := false, false, ""
+	if am := audioMgrRef(); am != nil {
+		as := am.Status()
+		audioActive, audioAvail, audioErr = as.Active, as.Available, as.Error
+	}
 	jsonOK(c, http.StatusOK, gin.H{
 		"name":                 "screen-share-go",
 		"version":              conf.Version,
@@ -45,6 +57,10 @@ func Info(c *gin.Context) {
 		"mode":                 "multi-terminal",
 		"protocol":             "mjpeg",
 		"sharing_state":        hubRef().State(),
+		"audio":                cfg.Audio,
+		"audio_active":         audioActive,
+		"audio_available":      audioAvail,
+		"audio_error":          audioErr,
 		"access_code_required": cfg.Token != "",
 		"auth":                 []string{"cookie", "bearer"},
 		"size":                 gin.H{"width": ow, "height": oh, "source_width": sw, "source_height": sh},
@@ -52,6 +68,7 @@ func Info(c *gin.Context) {
 		"endpoints": gin.H{
 			"viewer": "/",
 			"stream": "/stream",
+			"audio":  "/audio",
 			"stats":  "/api/stats",
 			"admin":  "/admin",
 			"api":    "/api/v1",

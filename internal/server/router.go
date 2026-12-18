@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"screenshare/internal/audio"
 	"screenshare/internal/capture"
 	"screenshare/internal/server/handles"
 	"screenshare/internal/server/middlewares"
@@ -15,11 +16,11 @@ import (
 // NewRouter 组装全部 HTTP 路由。
 //
 // 多端结构：
-//   - 观看端（PC / 手机 / 平板浏览器、原生播放器）：/、/stream、/api/stats（受观看访问码保护）
+//   - 观看端（PC / 手机 / 平板浏览器、原生播放器）：/、/stream、/audio、/api/stats（受观看访问码保护）
 //   - 管理端：/admin 页面 + /api/admin/*（后台账号会话；支持 Cookie 或 Bearer token）
 //   - 开放 API v1：/api/v1/* 与旧地址并行，返回结构稳定，供第三方/原生客户端使用
-func NewRouter(hub *capture.Hub, sw, sh int, started time.Time, stop <-chan struct{}) *gin.Engine {
-	handles.Init(hub, sw, sh, started, stop)
+func NewRouter(hub *capture.Hub, am *audio.Manager, sw, sh int, started time.Time, stop <-chan struct{}) *gin.Engine {
+	handles.Init(hub, am, sw, sh, started, stop)
 
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
@@ -29,6 +30,7 @@ func NewRouter(hub *capture.Hub, sw, sh int, started time.Time, stop <-chan stru
 	// ---------- 观看端（若启用访问码，需 ?k= / X-Share-Token / Authorization: Bearer） ----------
 	r.GET("/", middlewares.AccessAuth(), handles.Index)
 	r.GET("/stream", middlewares.AccessAuth(), handles.Stream)
+	r.GET("/audio", middlewares.AccessAuth(), handles.AudioStream)
 	r.GET("/api/stats", middlewares.AccessAuth(), handles.Stats)
 	r.GET("/favicon.ico", handles.Favicon)
 
@@ -62,6 +64,7 @@ func NewRouter(hub *capture.Hub, sw, sh int, started time.Time, stop <-chan stru
 	v1.GET("/info", handles.Info)
 	v1.GET("/stats", middlewares.AccessAuth(), handles.Stats)
 	v1.GET("/stream", middlewares.AccessAuth(), handles.Stream)
+	v1.GET("/audio", middlewares.AccessAuth(), handles.AudioStream)
 	v1.POST("/admin/login", handles.AdminLogin)
 	v1.POST("/admin/logout", handles.AdminLogout)
 	v1.GET("/admin/session", handles.AdminSession)

@@ -27,6 +27,7 @@ func settingsRows(cfg conf.Config) []model.Setting {
 		{Key: "width", Value: strconv.Itoa(cfg.Width)},
 		{Key: "quality", Value: strconv.Itoa(cfg.Quality)},
 		{Key: "cursor", Value: strconv.FormatBool(cfg.Cursor)},
+		{Key: "audio", Value: strconv.FormatBool(cfg.Audio)},
 		{Key: "token", Value: cfg.Token},
 		{Key: "source_mode", Value: cfg.SourceMode},
 		{Key: "window_id", Value: cfg.WindowID},
@@ -62,6 +63,11 @@ func applySettings(rows []model.Setting, cfg *conf.Config) {
 	if v, ok := m["cursor"]; ok {
 		if b, err := strconv.ParseBool(v); err == nil {
 			cfg.Cursor = b
+		}
+	}
+	if v, ok := m["audio"]; ok {
+		if b, err := strconv.ParseBool(v); err == nil {
+			cfg.Audio = b
 		}
 	}
 	if v, ok := m["token"]; ok {

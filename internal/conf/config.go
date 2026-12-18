@@ -27,6 +27,7 @@ type Config struct {
 	Width   int    `json:"width"`   // 输出画面宽度，0 = 原始分辨率
 	Quality int    `json:"quality"` // JPEG 质量 1-95
 	Cursor  bool   `json:"cursor"`  // 是否叠加鼠标指针
+	Audio   bool   `json:"audio"`   // 是否共享本机系统声音
 	Token   string `json:"token"`   // 访问码，空字符串 = 不需要访问码
 
 	// 投屏来源：screen = 整屏；window = 指定的某个程序窗口（WindowID 为 X11 窗口 ID，如 "0x4e00004"）
@@ -52,6 +53,7 @@ func DefaultConfig() Config {
 		Width:      1440,
 		Quality:    75,
 		Cursor:     true,
+		Audio:      true,
 		Token:      "",
 		SourceMode: "screen",
 		WindowID:   "",
@@ -132,6 +134,7 @@ type ConfigPatch struct {
 	Width             *int    `json:"width"`
 	Quality           *int    `json:"quality"`
 	Cursor            *bool   `json:"cursor"`
+	Audio             *bool   `json:"audio"`
 	Token             *string `json:"token"`
 	AccessCode        *string `json:"access_code"`         // 访问码内容（空字符串表示不使用访问码）
 	AccessCodeEnabled *bool   `json:"access_code_enabled"` // 是否启用访问码
@@ -167,6 +170,9 @@ func ApplyPatch(old Config, p ConfigPatch) (Config, error) {
 	}
 	if p.Cursor != nil {
 		next.Cursor = *p.Cursor
+	}
+	if p.Audio != nil {
+		next.Audio = *p.Audio
 	}
 	// 访问码：内部统一用 Token 字段表示，Token 为空 = 不启用访问码。
 	if p.Token != nil {

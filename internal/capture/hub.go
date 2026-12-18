@@ -229,6 +229,10 @@ type Stats struct {
 	TargetFPS    int     `json:"target_fps"`
 	Quality      int     `json:"quality"`
 	Cursor       bool    `json:"cursor"`
+	Audio        bool    `json:"audio"`           // 配置是否开启声音共享
+	AudioActive  bool    `json:"audio_active"`    // 声音采集进程是否正在运行
+	AudioAvail   bool    `json:"audio_available"` // 声音采集环境是否可用
+	AudioError   string  `json:"audio_error,omitempty"`
 	Seq          uint64  `json:"seq"`
 	Age          float64 `json:"age"`       // 距上一帧新画面的秒数（画面静止时变大）
 	AliveAge     float64 `json:"alive_age"` // 距抓屏协程上次正常轮询的秒数

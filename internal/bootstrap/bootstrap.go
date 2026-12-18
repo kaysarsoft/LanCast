@@ -18,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"screenshare/internal/audio"
 	"screenshare/internal/capture"
 	"screenshare/internal/conf"
 	"screenshare/internal/db"
@@ -62,10 +63,13 @@ func Run(opts conf.CLIOptions) error {
 		hub.SetState(st)
 	}
 	stopCh := make(chan struct{})
+	// 本机声音共享：按需启动 ffmpeg 采集系统声音并广播给 /audio 观看连接
+	audioMgr := audio.NewManager(hub, stopCh)
+	audioMgr.Run()
 	go captureLoop(cap, hub, stopCh)
 
 	// 4) HTTP 服务（观看端 / 管理端 / 开放 API v1）
-	router := server.NewRouter(hub, cap.W, cap.H, time.Now(), stopCh)
+	router := server.NewRouter(hub, audioMgr, cap.W, cap.H, time.Now(), stopCh)
 	httpSrv := &http.Server{
 		Addr:              cfg.Listen,
 		Handler:           router,
@@ -92,7 +96,7 @@ func Run(opts conf.CLIOptions) error {
 		}
 	}()
 
-	printBanner(cfg, opts.DBPath, cap.W, cap.H, hub)
+	printBanner(cfg, opts.DBPath, cap.W, cap.H, hub, audioMgr)
 
 	// 6) 等待退出信号
 	sigCh := make(chan os.Signal, 2)
@@ -107,7 +111,7 @@ func Run(opts conf.CLIOptions) error {
 	return nil
 }
 
-func printBanner(cfg conf.Config, dbPath string, srcW, srcH int, hub *capture.Hub) {
+func printBanner(cfg conf.Config, dbPath string, srcW, srcH int, hub *capture.Hub, am *audio.Manager) {
 	_, portStr, _ := net.SplitHostPort(cfg.Listen)
 	q := "/"
 	if cfg.Token != "" {
@@ -137,6 +141,19 @@ func printBanner(cfg conf.Config, dbPath string, srcW, srcH int, hub *capture.Hu
 		fmt.Printf("  投屏来源 : 指定窗口 %s（最小化/关闭时自动回退整屏）\n", cfg.WindowID)
 	} else {
 		fmt.Println("  投屏来源 : 整屏（全屏桌面）")
+	}
+	if cfg.Audio {
+		st := am.Status()
+		switch {
+		case !st.Available:
+			fmt.Printf("  声音     : 配置已开启，但当前不可用：%s\n", st.Error)
+		case st.Active:
+			fmt.Printf("  声音     : 共享本机系统声音（%s）\n", st.Source)
+		default:
+			fmt.Println("  声音     : 共享本机系统声音（有观看端接入时自动采集，观看端可静音）")
+		}
+	} else {
+		fmt.Println("  声音     : 不共享本机声音（后台「共享本机声音」可开启）")
 	}
 	switch hub.State() {
 	case capture.StatePaused:

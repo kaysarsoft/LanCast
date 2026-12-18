@@ -2,28 +2,29 @@
 
 > **许可协议（重要）**：本项目源代码公开，但**禁止商业使用**、**禁止二次开发（修改、改编、制作衍生作品）及分发衍生作品**，详见 [LICENSE](LICENSE)。本项目属于“源码可见（Source-Available）”项目，**不是 OSI 认可的开源许可证**；如需商业使用或二次开发，请联系作者取得书面授权。
 
-把本机（银河麒麟 V10，Wayland/XWayland 桌面）的屏幕实时共享给同一局域网内的 **Windows / 手机 / 平板 / 其它原生客户端**。  
-观看端不用装任何软件，浏览器打开一个网址即可观看（只读，不传键盘鼠标）；后台可管理访问码、清晰度、帧率、指针与操作日志。
+把本机（银河麒麟 V10，Wayland/XWayland 桌面）的屏幕画面与**本机系统声音**实时共享给同一局域网内的 **Windows / 手机 / 平板 / 其它原生客户端**。  
+观看端不用装任何软件，浏览器打开一个网址即可观看（只读，不传键盘鼠标）；后台可管理访问码、清晰度、帧率、指针、**是否共享声音**与操作日志。
 
-工程采用模块化分层结构：`cmd` → `internal/bootstrap` → `internal/server`（Gin 路由 + handles + middlewares）→ `internal/op`（业务存储）→ `internal/model` + `internal/db`（GORM + SQLite）→ `internal/conf`；抓屏/渲染/广播在 `internal/capture`，通用工具在 `pkg/utils`，前端静态资源内嵌（`internal/server/web`），编译后是 **单文件可执行程序**。
+工程采用模块化分层结构：`cmd` → `internal/bootstrap` → `internal/server`（Gin 路由 + handles + middlewares）→ `internal/op`（业务存储）→ `internal/model` + `internal/db`（GORM + SQLite）→ `internal/conf`；抓屏/渲染/广播在 `internal/capture`，系统声音采集与广播在 `internal/audio`，通用工具在 `pkg/utils`，前端静态资源内嵌（`internal/server/web`），编译后是 **单文件可执行程序**。
 
 ## 多端模式设计
 
 ```
                         ┌──────────── 服务端（本机，采集端） ────────────┐
                         │ capture(X11/XFixes) → render(缩放/指针/JPEG)   │
-                        │        → hub（一帧广播） → Gin HTTP + SQLite   │
+                        │ audio(PulseAudio monitor → ffmpeg MP3)         │
+                        │        → hub / 音频广播 → Gin HTTP + SQLite    │
                         └───────────────────┬───────────────────────────┘
               ┌─────────────────────────────┼──────────────────────────────┐
               ▼                             ▼                              ▼
    观看端（多终端同时在线）          管理端（浏览器）              开放 API / 原生客户端
    Windows / 手机 / 平板          /admin 后台页面               /api/v1/info 服务发现
-   浏览器：/、/stream              Cookie 会话登录               /api/v1/stream、/stats
-   PC / 手机自适应观看页          改访问码/清晰度/密码           Bearer token（登录返回）
+   浏览器：/、/stream、/audio      Cookie 会话登录               /api/v1/stream、/audio、/stats
+   PC / 手机自适应观看页          改访问码/清晰度/声音/密码     Bearer token（登录返回）
 ```
 
-- **观看端 Web**：`/` 是自适应观看页（`viewport` + 移动端媒体查询），Windows Edge/Chrome、手机、平板浏览器都能直接打开；`/stream` 为 `multipart/x-mixed-replace` 的 MJPEG 实时流。一个抓屏协程编码一帧，`hub` 同时广播给所有在线观看端。
-- **管理端 Web**：`/admin` 独立后台页面（账号登录、开始/暂停/停止共享、访问码开关/内容、清晰度/画质/帧率/指针、投屏来源（整屏或指定程序窗口）、运行状态、最近操作、修改密码）。
+- **观看端 Web**：`/` 是自适应观看页（`viewport` + 移动端媒体查询），Windows Edge/Chrome、手机、平板浏览器都能直接打开；`/stream` 为 `multipart/x-mixed-replace` 的 MJPEG 实时流，`/audio` 为本机系统声音的 MP3 实时流（`audio/mpeg`）。一个抓屏协程编码一帧、一个声音采集进程编码音频，分别广播给所有在线观看端；观看页工具栏带「声音」按钮（也可按 `A`）显示是否共享声音并可静音。
+- **管理端 Web**：`/admin` 独立后台页面（账号登录、开始/暂停/停止共享、访问码开关/内容、清晰度/画质/帧率/指针、**是否共享本机声音**、投屏来源（整屏或指定程序窗口）、运行状态（含声音共享状态）、最近操作、修改密码）。
 - **原生 / 第三方客户端**：统一走 `/api/v1/*`；`GET /api/v1/info` 无需登录即可发现能力与端点；观看访问码可用 `?k=`、`X-Share-Token` 或 `Authorization: Bearer <访问码>`；后台登录返回 `token`（同时下发 Cookie），后续用 `Authorization: Bearer <token>` 即可，不依赖浏览器 Cookie。
 - **向后兼容**：旧地址 `/api/stats`、`/api/admin/*`、`/api/config` 全部保留；客户端可逐步迁移到 `/api/v1`。
 
@@ -55,12 +56,14 @@ screen-share-go/
 │   │   ├── capture.go            cgo 调 X11：整屏/指定窗口抓取、窗口枚举（_NET_CLIENT_LIST）、XFixes 指针
 │   │   ├── render.go             双线性缩放、指针叠加、JPEG 编码
 │   │   └── hub.go                帧分发中心（一帧广播给所有观看端）
+│   ├── audio/
+│   │   └── manager.go            本机系统声音采集：PulseAudio monitor 源 → ffmpeg(MP3) → 订阅者广播
 │   └── server/
 │       ├── router.go             路由装配：观看端 / 管理端 / 开放 API v1
 │       ├── middlewares/
 │       │   ├── access.go         观看访问码校验（?k= / X-Share-Token / Bearer）
 │       │   └── admin.go          后台会话校验（Cookie / Bearer）
-│       ├── handles/              base/index/stats/stream/auth/config/admin/sources 接口实现
+│       ├── handles/              base/index/stats/stream/audio/auth/config/admin/sources/sharing 接口实现
 │       └── web/                  embed.go + static/index.html + static/admin.html
 ├── pkg/utils/net.go              局域网 IP 探测等通用工具
 ├── screen-share.db               SQLite 数据库（唯一数据源）
@@ -81,7 +84,7 @@ bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动�
 - 后台管理：`http://<本机IP>:5678/admin`，账号 **admin**，默认密码见 `internal/conf/const.go` 的 `DefaultAdminPassword`（首次登录后请立即修改）
 - 开放 API 发现：`http://<本机IP>:5678/api/v1/info`
 
-观看页操作：按 `F` 全屏、`空格` 暂停、`M` 切换 1:1。停止共享：执行 `bash stop.sh`。
+观看页操作：按 `F` 全屏、`空格` 暂停、`M` 切换 1:1、`A` 开关声音（工具栏「声音」按钮会显示当前是否共享声音/已静音/已关闭）。停止共享：执行 `bash stop.sh`。
 
 ## 数据库（SQLite + GORM）
 
@@ -89,7 +92,7 @@ bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动�
 
 | 表          | 字段                                                         | 存放内容                                                                         |
 | ---------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `settings` | `key`, `value`                                             | 运行设置：`listen` / `display` / `fps` / `width` / `quality` / `cursor` / `token` / `source_mode` / `window_id` / `sharing_state` |
+| `settings` | `key`, `value`                                             | 运行设置：`listen` / `display` / `fps` / `width` / `quality` / `cursor` / `audio` / `token` / `source_mode` / `window_id` / `sharing_state` |
 | `admins`   | `id=1`, `username`, `pass_salt`, `pass_hash`, `updated_at` | 后台账号与加盐密码哈希（不存明文）                                                            |
 | `sessions` | `id`, `username`, `created_at`, `expires_at`               | 后台登录会话（32 字节随机 ID，12 小时有效，重启后仍有效）                                            |
 | `logs`     | `id`, `ts`, `action`, `detail`                             | 后台操作日志（登录/失败、改设置、改密码、退出；保留最近 300 条）                                          |
@@ -111,8 +114,9 @@ bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动�
 | JPEG 画质    | 30–95 滑杆，越高越清晰、越费带宽                                       |
 | 帧率上限       | 1–60 fps                                                  |
 | 叠加鼠标指针     | 开 / 关                                                     |
+| 是否共享本机声音   | 开 / 关（默认开启）：开启后本机系统声音随画面一起共享给观看端，观看页显示「声音」按钮并可静音；需要系统运行 PulseAudio 并安装带 `libmp3lame` 的 `ffmpeg` |
 | 投屏来源       | **整屏共享（全屏）** 或 **指定程序窗口**；列出当前可抓取的窗口（标题/类名/尺寸），点「刷新列表」重新扫描；指定窗口被遮挡也能看，最小化/关闭时临时回退整屏 |
-| 运行状态       | 实时输出分辨率、实测帧率、观看人数、编码耗时、当前观看地址（每 2 秒刷新）                    |
+| 运行状态       | 实时输出分辨率、实测帧率、观看人数、编码耗时、声音共享状态（已关闭 / 已开启 / 共享中 / 不可用）、当前观看地址（每 2 秒刷新） |
 | 修改后台密码     | 输入当前密码 + 新密码（6~64 位），保存为新的加盐哈希，其它设备会话自动失效                 |
 | 最近操作       | 显示 `logs` 表里的最近记录（每 10 秒刷新）                               |
 
@@ -124,10 +128,11 @@ bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动�
 
 | 方法与路径                                             | 鉴权         | 作用                                                          |
 | ------------------------------------------------- | ---------- | ----------------------------------------------------------- |
-| `GET /api/v1/info`                                | 无          | 多端发现：版本、模式、是否需访问码、画面尺寸、端点列表                                 |
+| `GET /api/v1/info`                                | 无          | 多端发现：版本、模式、是否需访问码、共享状态、声音共享状态（`audio`/`audio_active`/`audio_available`/`audio_error`）、画面尺寸、端点列表 |
 | `GET /`                                           | 观看访问码（若启用） | 观看页（PC/手机/平板自适应）                                            |
 | `GET /stream`（v1：`/api/v1/stream`）                | 观看访问码（若启用） | MJPEG 实时流 `multipart/x-mixed-replace`                       |
-| `GET /api/stats`（v1：`/api/v1/stats`）              | 观看访问码（若启用） | 状态：帧率、耗时、观看人数、输出尺寸                                          |
+| `GET /audio`（v1：`/api/v1/audio`）                  | 观看访问码（若启用） | 本机系统声音 MP3 实时流 `audio/mpeg`；未开启声音共享返回 404，暂停/停止共享返回 503 |
+| `GET /api/stats`（v1：`/api/v1/stats`）              | 观看访问码（若启用） | 状态：帧率、耗时、观看人数、输出尺寸、共享状态、声音共享状态                              |
 | `GET /admin`                                      | 无（页面内登录）   | 后台管理页                                                       |
 | `POST /api/admin/login`（v1：`/api/v1/admin/login`） | 无          | `{username,password}` → 下发 Cookie 并返回 `{ok,username,token}` |
 | `POST /api/admin/logout`（v1 同）                    | 会话（可选）     | 退出登录、删除会话、清 Cookie                                          |
@@ -157,6 +162,14 @@ bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动�
 
 共享状态持久化在 `settings` 表的 `sharing_state` 键：点击停止/暂停共享后，即使重启服务进程仍保持停止/暂停，不会重新采集屏幕或推流，直到在后台点击「开始共享」；全新数据库首次启动默认为 `running`。
 
+声音共享（`audio` 配置，默认 `true`，持久化在 `settings` 表的 `audio` 键）：
+
+- 采集方式：`pactl list short sources` 枚举 PulseAudio 的所有输出设备监听源（`*.monitor`，最多 4 个），用 `ffmpeg -f pulse -i <monitor> ... -c:a libmp3lame -b:a 96k -flush_packets 1 -f mp3 pipe:1` 实时编码为 MP3，一个采集进程广播给所有 `/audio` 连接。
+- 按需启动：只有在「配置开启声音 + 共享运行中 + 至少一个观看端在听」时才启动 ffmpeg；关闭声音共享、暂停/停止共享或无人收听时自动结束进程，异常退出后 2 秒自动重试。
+- 观看页：工具栏「声音」按钮显示当前状态（`声音开` / `已静音` / `点击开声音`（浏览器拦截自动播放时）/ `声音已关闭` / `声音不可用`），点击或按 `A` 开关；本地暂停、服务端暂停/停止时自动停止声音，恢复运行后自动重连。
+- 依赖：系统运行 PulseAudio（提供 `pactl`）且 `ffmpeg` 带 `libmp3lame` 编码器；缺少时后台运行状态显示“不可用”，观看端按钮显示“声音不可用”，不影响画面共享。
+- 后台接口：`GET /api/admin/stats` 返回 `audio`（配置开关）、`audio_active`（采集进程是否运行）、`audio_available`（环境是否可用）、`audio_error`（不可用原因）；`PUT /api/admin/config` 传 `{"audio":true/false}` 即可开关。
+
 ```bash
 # 登录并把返回的 token 存到变量（原生客户端用 Bearer；浏览器自动用 Cookie）
 TOKEN=$(curl -s -X POST http://127.0.0.1:5678/api/v1/admin/login \
@@ -177,9 +190,14 @@ curl -s -X POST http://127.0.0.1:5678/api/v1/admin/sharing/pause -H "Authorizati
 curl -s -X POST http://127.0.0.1:5678/api/v1/admin/sharing/stop  -H "Authorization: Bearer $TOKEN"
 curl -s -X POST http://127.0.0.1:5678/api/v1/admin/sharing/start -H "Authorization: Bearer $TOKEN"
 
-# 观看端原生客户端：带 Bearer 访问码读状态 / 拉流
+# 关闭 / 开启本机声音共享
+curl -s -X PUT http://127.0.0.1:5678/api/v1/admin/config \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"audio":false}'
+
+# 观看端原生客户端：带 Bearer 访问码读状态 / 拉流 / 听声音
 curl -s http://127.0.0.1:5678/api/v1/stats -H 'Authorization: Bearer abc123'
 curl -s http://127.0.0.1:5678/api/v1/stream -H 'Authorization: Bearer abc123' -o stream.mjpeg
+curl -s http://127.0.0.1:5678/api/v1/audio -H 'Authorization: Bearer abc123' -o audio.mp3
 
 # 发现服务能力（无需鉴权）
 curl -s http://127.0.0.1:5678/api/v1/info
@@ -218,6 +236,7 @@ curl -s http://127.0.0.1:5678/api/v1/info
 | 改缩放算法、指针样式、JPEG 参数              | `internal/capture/render.go`                                      |
 | 改抓屏循环、帧率节拍、空闲策略                 | `internal/bootstrap/capture.go`                                   |
 | 改广播 / 多客户端逻辑                    | `internal/capture/hub.go`                                         |
+| 改系统声音采集（监听源 / 编码参数 / 启停）        | `internal/audio/manager.go`；音频流接口在 `internal/server/handles/audio.go` |
 | 改后台界面 / 观看页                     | `internal/server/web/static/admin.html`、`index.html`（改完重新编译才内嵌生效） |
 
 改完执行 `bash build.sh` 重新编译即可（如 Go 装在 `~/.local/go`，脚本会自动找到）。
@@ -225,6 +244,7 @@ curl -s http://127.0.0.1:5678/api/v1/info
 ## 编译环境与依赖
 
 - Go 1.25+、gcc、libX11 运行库（系统自带）。
+- 声音共享（可选）：PulseAudio（`pactl`）+ `ffmpeg`（需带 `libmp3lame` 编码器）；未安装/未运行时仅声音不可用，画面共享不受影响。
 - Web 框架：**Gin**（路由 / 中间件 / JSON）；ORM：**GORM + gorm.io/driver/sqlite**（底层 mattn/go-sqlite3，cgo 编译）；CLI：**Cobra**；前端通过 `go:embed` 内嵌。
 - XFixes 用 `dlopen("libXfixes.so.3")` 动态加载，不需要 `-dev` 头文件和软链接；没装 XFixes 也能跑，只是没有鼠标指针。
 - 编译命令见 `build.sh`：`CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o screen-share-server .`
@@ -235,6 +255,7 @@ curl -s http://127.0.0.1:5678/api/v1/info
 - **打不开后台 / 忘记密码**：后台地址是 `http://<IP>:5678/admin`；忘记密码按上面「数据库」一节删除 `screen-share.db` 后重启恢复默认。
 - **画面卡/帧率低**：机器负载高时会掉帧；在后台把清晰度调小（如 1280）或画质调低立竿见影。
 - **无观看者时**：服务不抓屏不编码，几乎不占 CPU；有人打开观看页立即恢复，首帧约 0.2–0.6 秒。
+- **没有声音 / 声音按钮显示“声音已关闭”**：后台「画面与清晰度」里确认「是否共享本机声音」已勾选并保存；观看页若显示“点击开声音”是浏览器禁止自动播放，点一下按钮即可；显示“声音不可用”请检查本机 PulseAudio（`pactl list short sources` 应有 `*.monitor`）与 `ffmpeg -encoders | grep libmp3lame`。
 - **端口占用**：`bash start.sh --port 5679`（本次运行生效），或停服务后改数据库里的 listen。
 - **停止服务**：`bash stop.sh`（校验 `/proc/<pid>/cmdline` 后才杀，避免误杀）。
 

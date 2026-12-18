@@ -11,24 +11,26 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"screenshare/internal/audio"
 	"screenshare/internal/capture"
 	"screenshare/internal/conf"
 	"screenshare/internal/op"
 )
 
 var (
-	hub     *capture.Hub
-	srcW    int
-	srcH    int
-	started time.Time
-	stopCh  <-chan struct{}
-	stateMu sync.RWMutex
+	hub      *capture.Hub
+	audioMgr *audio.Manager
+	srcW     int
+	srcH     int
+	started  time.Time
+	stopCh   <-chan struct{}
+	stateMu  sync.RWMutex
 )
 
 // Init 注入处理函数需要的运行状态（由 server.NewRouter 调用一次）。
-func Init(h *capture.Hub, sw, sh int, st time.Time, stop <-chan struct{}) {
+func Init(h *capture.Hub, am *audio.Manager, sw, sh int, st time.Time, stop <-chan struct{}) {
 	stateMu.Lock()
-	hub, srcW, srcH, started, stopCh = h, sw, sh, st, stop
+	hub, audioMgr, srcW, srcH, started, stopCh = h, am, sw, sh, st, stop
 	stateMu.Unlock()
 }
 
@@ -36,6 +38,12 @@ func hubRef() *capture.Hub {
 	stateMu.RLock()
 	defer stateMu.RUnlock()
 	return hub
+}
+
+func audioMgrRef() *audio.Manager {
+	stateMu.RLock()
+	defer stateMu.RUnlock()
+	return audioMgr
 }
 
 func dims() (int, int) {
@@ -65,6 +73,7 @@ type configView struct {
 	Width             int    `json:"width"`
 	Quality           int    `json:"quality"`
 	Cursor            bool   `json:"cursor"`
+	Audio             bool   `json:"audio"` // 是否共享本机系统声音
 	Token             string `json:"token"`
 	AccessCodeEnabled bool   `json:"access_code_enabled"` // 是否启用了访问码（token 非空）
 	AccessCode        string `json:"access_code"`         // 访问码内容，未启用时为空
@@ -92,6 +101,7 @@ func view() configView {
 		Width:             cfg.Width,
 		Quality:           cfg.Quality,
 		Cursor:            cfg.Cursor,
+		Audio:             cfg.Audio,
 		Token:             cfg.Token,
 		AccessCodeEnabled: cfg.Token != "",
 		AccessCode:        cfg.Token,
@@ -121,6 +131,13 @@ func buildStats() capture.Stats {
 	st.TargetFPS = cfg.FPS
 	st.Quality = cfg.Quality
 	st.Cursor = cfg.Cursor
+	st.Audio = cfg.Audio
+	if am := audioMgrRef(); am != nil {
+		as := am.Status()
+		st.AudioActive = as.Active
+		st.AudioAvail = as.Available
+		st.AudioError = as.Error
+	}
 	return st
 }
 

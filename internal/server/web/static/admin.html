@@ -104,6 +104,9 @@
   input[type=range] { width: 128px; accent-color: var(--accent); cursor: pointer; }
   .range b { width: 26px; text-align: right; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
   input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+  .audio-toggle { display: inline-flex; align-items: center; gap: 8px; }
+  .audio-state { font-size: 12px; color: var(--muted); min-width: 44px; text-align: right; white-space: nowrap; }
+  .audio-state.on { color: #7be3ab; }
   .codebox { display: flex; gap: 6px; align-items: center; flex: 0 1 260px; min-width: 0; }
   .codebox input, .codebox select { flex: 1; width: auto; min-width: 0; }
   #f-window-id { max-width: 188px; }
@@ -292,6 +295,7 @@
         <div><dt>实测帧率</dt><dd id="st-fps">—</dd></div>
         <div><dt>观看人数</dt><dd id="st-clients">—</dd></div>
         <div><dt>编码耗时</dt><dd id="st-enc">—</dd></div>
+        <div><dt>声音共享</dt><dd id="st-audio">—</dd></div>
       </dl>
       <div class="watch">
         <div class="watch-head">
@@ -318,7 +322,10 @@
       </label>
       <label class="field"><span>JPEG 画质</span><span class="range"><input id="f-quality" type="range" min="30" max="95" step="1"><b id="v-quality">75</b></span></label>
       <label class="field"><span>叠加鼠标指针</span><input id="f-cursor" type="checkbox"></label>
-      <p class="hint">宽度越大越清晰、越耗带宽；「原始分辨率」即当前投屏来源的分辨率（整屏 2160×1440）。保存后下一帧立即生效，无需重启。</p>
+      <label class="field"><span>是否共享本机声音</span>
+        <span class="audio-toggle"><span class="audio-state" id="v-audio">已关闭</span><input id="f-audio" type="checkbox"></span>
+      </label>
+      <p class="hint">宽度越大越清晰、越耗带宽；「原始分辨率」即当前投屏来源的分辨率（整屏 2160×1440）。保存后下一帧立即生效，无需重启。开启声音共享后本机正在播放的系统声音会随画面一起推流（观看页会出现声音按钮，可静音）；需要系统运行 PulseAudio 并安装带 libmp3lame 的 ffmpeg，暂停/停止共享或无人观看时自动停止采集。</p>
     </section>
 
     <section class="card">
@@ -490,6 +497,13 @@
   }
   $("btn-copy-link").onclick = copyWatchLink;
 
+  function updateAudioUI() {
+    var el = $("f-audio"), label = $("v-audio");
+    var on = !!el.checked;
+    label.textContent = on ? "共享中" : "已关闭";
+    label.className = "audio-state" + (on ? " on" : "");
+  }
+
   function fillConfig(c) {
     state.cfg = c;
     $("f-fps").value = c.fps;
@@ -505,6 +519,8 @@
     $("f-quality").value = c.quality;
     $("v-quality").textContent = c.quality;
     $("f-cursor").checked = !!c.cursor;
+    $("f-audio").checked = !!c.audio;
+    updateAudioUI();
     $("f-auth").checked = !!c.access_code_enabled;
     $("f-token").value = c.access_code || "";
     $("f-token").disabled = !c.access_code_enabled;
@@ -573,6 +589,7 @@
   $("f-quality").addEventListener("input", function () {
     $("v-quality").textContent = $("f-quality").value;
   });
+  $("f-audio").addEventListener("change", updateAudioUI);
   $("f-auth").addEventListener("change", function () {
     var on = $("f-auth").checked;
     $("f-token").disabled = !on;
@@ -612,6 +629,7 @@
       width: parseInt($("f-width").value, 10) || 0,
       quality: parseInt($("f-quality").value, 10) || 75,
       cursor: !!$("f-cursor").checked,
+      audio: !!$("f-audio").checked,
       access_code_enabled: !!$("f-auth").checked,
       access_code: $("f-token").value.trim(),
       source_mode: srcMode,
@@ -631,6 +649,7 @@
     fillConfig(r.body);
     var okText = "已保存并应用：" + r.body.out_width + "×" + r.body.out_height + " @ ≤" + r.body.fps + "fps，画质 " + r.body.quality +
       "，" + (r.body.source_mode === "window" ? "投屏窗口 " + r.body.window_id : "整屏共享") +
+      "，声音共享" + (r.body.audio ? "已开启" : "已关闭") +
       "，访问码" + (r.body.access_code_enabled ? "已开启（" + r.body.access_code + "）" : "已关闭");
     setMsg(okText, false);
     toast("设置已保存并生效", "ok");
@@ -698,6 +717,17 @@
     $("st-fps").textContent = (s.fps || 0).toFixed(1) + " fps（上限 " + s.target_fps + "）";
     $("st-clients").textContent = s.clients + " 人";
     $("st-enc").textContent = (s.encode_ms || 0).toFixed(1) + " ms/帧";
+    var audioEl = $("st-audio");
+    audioEl.title = s.audio_error || "";
+    if (!s.audio) {
+      audioEl.textContent = "已关闭";
+    } else if (s.audio_available === false) {
+      audioEl.textContent = "不可用";
+    } else if (s.audio_active) {
+      audioEl.textContent = "共享中";
+    } else {
+      audioEl.textContent = "已开启（无人收听）";
+    }
   }
   var statTimer = null;
   function pollStats() {

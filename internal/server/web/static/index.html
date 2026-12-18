@@ -27,6 +27,8 @@
   button { appearance: none; border: 0; background: transparent; color: #dfe7ef; font: inherit;
     font-size: 13px; padding: 6px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
   button:hover { background: rgba(255,255,255,.10); }
+  button:disabled { opacity: .45; cursor: default; }
+  button:disabled:hover { background: transparent; }
   button.on { background: rgba(53,208,127,.16); color: #7be3ab; }
   .sep { width: 1px; height: 16px; background: rgba(255,255,255,.12); margin: 0 4px; }
   #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
@@ -45,11 +47,13 @@
 </head>
 <body>
 <div id="stage"><img id="screen" alt="远程屏幕" draggable="false"></div>
+<audio id="audio" preload="none"></audio>
 
 <div id="bar">
   <span class="dot" id="dot"></span><span id="stat">连接中…</span>
   <span class="sep"></span>
   <button id="btn-pause" title="暂停 / 继续 (空格)">暂停</button>
+  <button id="btn-audio" title="开启 / 关闭声音 (A)">声音</button>
   <button id="btn-fit" title="适应窗口 / 原始大小 (M)">适应</button>
   <button id="btn-fs" title="全屏 (F)">全屏</button>
 </div>
@@ -70,15 +74,96 @@
   var ovTitle = document.getElementById("ov-title");
   var ovSub = document.getElementById("ov-sub");
   var btnPause = document.getElementById("btn-pause");
+  var btnAudio = document.getElementById("btn-audio");
   var btnFit = document.getElementById("btn-fit");
   var btnFs = document.getElementById("btn-fs");
+  var audioEl = document.getElementById("audio");
 
   var paused = false, actual = false, retryTimer = null, firstFrame = true, hideTimer = null;
   var polling = false, failCount = 0, serverState = "__STATE__";
+  // 声音共享状态：serverAudio=服务端已开启且可用；wantAudio=用户希望听声音；audioBlocked=浏览器拦截自动播放
+  var serverAudio = "__AUDIO__" === "true";
+  var audioUnavailable = false, audioErrorText = "";
+  var wantAudio = true, audioStarted = false, audioBlocked = false, audioRetry = null;
 
   function q() { return TOKEN ? ("?k=" + encodeURIComponent(TOKEN)) : ""; }
   function api(path) { return path + q(); }
   function streamUrl() { return "stream" + q() + (q() ? "&" : "?") + "t=" + Date.now(); }
+  function audioUrl() { return "audio" + q() + (q() ? "&" : "?") + "t=" + Date.now(); }
+
+  function updateAudioBtn() {
+    var b = btnAudio;
+    if (audioUnavailable) {
+      b.disabled = true; b.textContent = "声音不可用"; b.className = "";
+      b.title = "声音共享不可用" + (audioErrorText ? "：" + audioErrorText : "");
+      return;
+    }
+    b.disabled = !serverAudio;
+    if (!serverAudio) {
+      b.textContent = "声音已关闭"; b.className = "";
+      b.title = "管理员未开启声音共享";
+      return;
+    }
+    if (!wantAudio) { b.textContent = "已静音"; b.className = ""; b.title = "点击开启声音 (A)"; return; }
+    if (audioBlocked) { b.textContent = "点击开声音"; b.className = ""; b.title = "浏览器限制自动播放，点击开启声音"; return; }
+    if (audioStarted) { b.textContent = "声音开"; b.className = "on"; b.title = "点击静音 (A)"; return; }
+    b.textContent = "声音"; b.className = ""; b.title = "点击开启声音 (A)";
+  }
+
+  function stopAudio() {
+    clearTimeout(audioRetry);
+    audioStarted = false;
+    try { audioEl.pause(); } catch (e) {}
+    if (audioEl.getAttribute("src")) audioEl.removeAttribute("src");
+    try { audioEl.load(); } catch (e) {}
+  }
+
+  function startAudio() {
+    if (!serverAudio || !wantAudio || paused || serverState !== "running") { updateAudioBtn(); return; }
+    if (audioStarted) { updateAudioBtn(); return; }
+    audioStarted = true;
+    audioBlocked = false;
+    clearTimeout(audioRetry);
+    audioEl.src = audioUrl();
+    var p = audioEl.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(function () {
+        audioStarted = false;
+        audioBlocked = true;
+        updateAudioBtn();
+      });
+    }
+    updateAudioBtn();
+  }
+
+  function toggleAudio() {
+    if (!serverAudio) return;
+    if (!wantAudio || audioBlocked) {
+      wantAudio = true;
+      audioBlocked = false;
+      startAudio();
+    } else {
+      wantAudio = false;
+      stopAudio();
+      updateAudioBtn();
+    }
+  }
+
+  // 根据 /api/stats 同步服务端的声音共享状态
+  function syncServerAudio(s) {
+    var prev = serverAudio;
+    var enabled = !!s.audio;
+    audioUnavailable = enabled && s.audio_available === false;
+    serverAudio = enabled && !audioUnavailable;
+    audioErrorText = s.audio_error || "";
+    if (!serverAudio) {
+      if (audioStarted || prev) stopAudio();
+      updateAudioBtn();
+      return;
+    }
+    if (!audioStarted && !audioBlocked && wantAudio && !paused && serverState === "running") startAudio();
+    updateAudioBtn();
+  }
 
   function setOverlay(show, title, sub, spin, solid) {
     overlay.classList.toggle("show", !!show);
@@ -107,9 +192,10 @@
   function connect() {
     clearTimeout(retryTimer);
     if (paused) return;
-    if (serverOverlay()) return; // 暂停/停止期间不连接视频流
+    if (serverOverlay()) { stopAudio(); updateAudioBtn(); return; } // 暂停/停止期间不连接视频流和声音
     setOverlay(true, firstFrame ? "正在连接…" : "正在重新连接…", "正在等待本机画面", true);
     img.src = streamUrl();
+    startAudio();
   }
 
   img.addEventListener("load", function () {
@@ -138,6 +224,8 @@
       }
       return;
     }
+    stopAudio();
+    updateAudioBtn();
     if (!paused) serverOverlay();
   }
 
@@ -149,6 +237,8 @@
     if (paused) {
       clearTimeout(retryTimer);
       img.removeAttribute("src");
+      stopAudio();
+      updateAudioBtn();
       setOverlay(true, "已暂停", "点击“继续”重新连接画面", false, true);
       dot.className = "dot warn"; stat.textContent = "已暂停";
     } else {
@@ -158,6 +248,7 @@
         connect();
       } else {
         serverOverlay();
+        updateAudioBtn();
       }
     }
   }
@@ -179,13 +270,29 @@
   }
 
   btnPause.onclick = togglePause;
+  btnAudio.onclick = toggleAudio;
   btnFit.onclick = toggleFit;
   btnFs.onclick = toggleFullscreen;
+
+  audioEl.addEventListener("playing", function () {
+    audioStarted = true;
+    audioBlocked = false;
+    updateAudioBtn();
+  });
+  audioEl.addEventListener("error", function () {
+    if (!audioEl.getAttribute("src")) return; // 主动停止时不处理
+    audioStarted = false;
+    updateAudioBtn();
+    if (!serverAudio || !wantAudio || paused || serverState !== "running" || audioBlocked) return;
+    clearTimeout(audioRetry);
+    audioRetry = setTimeout(startAudio, 1500);
+  });
 
   document.addEventListener("keydown", function (e) {
     if (e.key === " " || e.code === "Space") { e.preventDefault(); togglePause(); }
     else if (e.key === "f" || e.key === "F") { toggleFullscreen(); }
     else if (e.key === "m" || e.key === "M") { toggleFit(); }
+    else if (e.key === "a" || e.key === "A") { toggleAudio(); }
   });
 
   // 鼠标静止 3 秒后自动隐藏控制条
@@ -208,6 +315,7 @@
         return r.json();
       }).then(function (s) {
         failCount = 0;
+        syncServerAudio(s);
         if (typeof s.sharing_state === "string") updateServerState(s.sharing_state);
         if (paused) return;
         if (serverState !== "running") { serverOverlay(); return; }
@@ -229,6 +337,7 @@
   }
 
   document.addEventListener("fullscreenchange", poke);
+  updateAudioBtn();
   connect();
   setTimeout(poll, 200);
 })();
