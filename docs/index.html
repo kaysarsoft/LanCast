@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LanCast · 局域网屏幕共享 | 产品介绍与下载</title>
+<meta name="description" content="LanCast 是一款局域网屏幕与声音实时共享工具：把本机屏幕通过浏览器共享给同一局域网内的电脑、手机、平板，观看端无需安装软件。支持 Windows / Linux（银河麒麟 V10 SP1）amd64 与 arm64。">
+<meta name="theme-color" content="#0b0d10">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b0d10'/%3E%3Crect x='12' y='15' width='40' height='27' rx='5' fill='none' stroke='%2335d07f' stroke-width='4'/%3E%3Cpath d='M22 52h20' stroke='%2335d07f' stroke-width='4' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='28.5' r='4' fill='%2335d07f'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0b0d10;
+    --bg-2: #0e1218;
+    --card: #12171e;
+    --line: rgba(255, 255, 255, .09);
+    --line-2: rgba(255, 255, 255, .16);
+    --text: #e8eef5;
+    --muted: #8b98a8;
+    --dim: #b7c2cf;
+    --accent: #35d07f;
+    --accent-d: #1f9d5f;
+    --accent-soft: rgba(53, 208, 127, .12);
+    --blue: #5ab0ff;
+    --warn: #f5b83d;
+    --radius: 16px;
+    --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  }
+  * { box-sizing: border-box; }
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 84px;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1100px 620px at 10% -8%, rgba(53, 208, 127, .10), transparent 60%),
+      radial-gradient(900px 540px at 105% 2%, rgba(90, 176, 255, .09), transparent 58%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-size: 15px;
+    line-height: 1.7;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  img, svg { display: block; }
+  ::selection { background: rgba(53, 208, 127, .28); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+  .wrap { width: 100%; max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+  /* ---------- 顶部导航 ---------- */
+  .nav {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(11, 13, 16, .78);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  .nav-inner { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+  .brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 18px; letter-spacing: .3px; }
+  .brand:hover { text-decoration: none; }
+  .brand-mark { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center;
+    background: linear-gradient(135deg, rgba(53, 208, 127, .22), rgba(90, 176, 255, .14));
+    border: 1px solid rgba(53, 208, 127, .30); }
+  .brand small { font-weight: 500; font-size: 11px; color: var(--muted); margin-left: 2px; letter-spacing: .06em; }
+  .nav-links { display: flex; align-items: center; gap: 4px; }
+  .nav-links a { color: var(--dim); font-size: 14px; padding: 7px 12px; border-radius: 8px; transition: background .15s, color .15s; }
+  .nav-links a:hover { color: var(--text); background: rgba(255, 255, 255, .06); text-decoration: none; }
+  .nav-cta { display: flex; align-items: center; gap: 10px; }
+
+  /* ---------- 按钮 ---------- */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 10px 18px; border-radius: 10px; font-size: 14px; font-weight: 600;
+    border: 1px solid var(--line-2); color: var(--text); background: rgba(255, 255, 255, .05);
+    transition: transform .15s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
+    cursor: pointer; white-space: nowrap; text-decoration: none;
+  }
+  .btn:hover { text-decoration: none; background: rgba(255, 255, 255, .09); border-color: rgba(255, 255, 255, .24); transform: translateY(-1px); }
+  .btn.primary {
+    background: linear-gradient(180deg, #3ee08b, #27b96c);
+    border-color: rgba(53, 208, 127, .65); color: #04150c;
+    box-shadow: 0 8px 24px rgba(53, 208, 127, .22);
+  }
+  .btn.primary:hover { background: linear-gradient(180deg, #4cea96, #2cc474); border-color: rgba(53, 208, 127, .85); }
+  .btn.ghost { background: transparent; }
+  .btn.sm { padding: 7px 14px; font-size: 13px; border-radius: 9px; }
+  .btn.block { width: 100%; }
+
+  /* ---------- Hero ---------- */
+  .hero { padding: 76px 0 64px; }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr); gap: 56px; align-items: center; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--dim); padding: 4px 10px; border-radius: 999px;
+    border: 1px solid var(--line); background: rgba(255, 255, 255, .035);
+  }
+  .chip b { color: var(--accent); font-weight: 700; }
+  .chip .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(53, 208, 127, .16); }
+  .hero h1 { margin: 0 0 16px; font-size: clamp(34px, 4.6vw, 52px); line-height: 1.16; font-weight: 750; letter-spacing: .3px; }
+  .hero h1 .grad {
+    background: linear-gradient(100deg, #6ff0ac 0%, #35d07f 45%, #5ab0ff 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .hero .lead { margin: 0 0 26px; font-size: 16px; line-height: 1.85; color: var(--dim); max-width: 560px; }
+  .hero .lead strong { color: var(--text); font-weight: 650; }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 26px; }
+  .hero-points { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 13px; color: var(--muted); }
+  .hero-points li { display: flex; align-items: center; gap: 7px; }
+  .hero-points svg { flex: none; color: var(--accent); }
+
+  /* 模拟观看窗口 */
+  .mock-wrap { position: relative; padding: 10px 6px 22px; }
+  .mock-glow { position: absolute; inset: 8% -6% 4% -6%; border-radius: 40px; filter: blur(46px); opacity: .55;
+    background: radial-gradient(circle at 25% 30%, rgba(53, 208, 127, .45), transparent 55%),
+                radial-gradient(circle at 80% 70%, rgba(90, 176, 255, .38), transparent 55%); z-index: 0; }
+  .mock { position: relative; z-index: 1; border-radius: 18px; overflow: hidden;
+    background: linear-gradient(180deg, #12171e, #0d1117);
+    border: 1px solid rgba(255, 255, 255, .13);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .55), 0 0 0 1px rgba(53, 208, 127, .06) inset; }
+  .mock-top { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, .02); }
+  .mock-dots { display: flex; gap: 6px; flex: none; }
+  .mock-dots i { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 255, 255, .16); }
+  .mock-dots i:first-child { background: rgba(239, 83, 80, .7); }
+  .mock-dots i:nth-child(2) { background: rgba(245, 184, 61, .7); }
+  .mock-dots i:nth-child(3) { background: rgba(53, 208, 127, .75); }
+  .mock-url { flex: 1; text-align: center; font-size: 11.5px; color: var(--muted); background: rgba(255, 255, 255, .04);
+    border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; font-family: var(--mono);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mock-live { flex: none; font-size: 10px; letter-spacing: .12em; color: #7be3ab; display: flex; align-items: center; gap: 5px; font-weight: 700; }
+  .mock-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+  .mock-view { position: relative; aspect-ratio: 16 / 10; overflow: hidden;
+    background:
+      radial-gradient(600px 300px at 82% 8%, rgba(90, 176, 255, .20), transparent 60%),
+      radial-gradient(520px 330px at 8% 92%, rgba(53, 208, 127, .18), transparent 60%),
+      linear-gradient(135deg, #16202b, #0b1118 58%, #101a22); }
+  .desk-bar { position: absolute; left: 0; right: 0; top: 0; height: 26px; background: rgba(8, 11, 15, .62);
+    display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid rgba(255, 255, 255, .06); }
+  .desk-bar i { width: 14px; height: 14px; border-radius: 4px; background: rgba(255, 255, 255, .10); }
+  .desk-bar i:first-child { background: rgba(53, 208, 127, .5); }
+  .desk-bar i:nth-child(2) { background: rgba(90, 176, 255, .38); }
+  .desk-win { position: absolute; border-radius: 10px; border: 1px solid rgba(255, 255, 255, .13);
+    background: rgba(13, 18, 25, .82); box-shadow: 0 18px 40px rgba(0, 0, 0, .42); backdrop-filter: blur(4px); }
+  .desk-win.w1 { left: 7%; top: 20%; width: 43%; height: 56%; transform: rotate(-1.4deg); }
+  .desk-win.w2 { right: 6%; top: 27%; width: 46%; height: 53%; transform: rotate(1.2deg); }
+  .win-head { height: 22px; border-bottom: 1px solid rgba(255, 255, 255, .08); display: flex; align-items: center; gap: 4px; padding: 0 8px; }
+  .win-head::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, .22);
+    box-shadow: 8px 0 0 rgba(255, 255, 255, .14), 16px 0 0 rgba(53, 208, 127, .55); }
+  .win-lines { padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .win-lines i { height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .10); }
+  .win-lines i:nth-child(1) { width: 60%; background: rgba(53, 208, 127, .45); }
+  .win-lines i:nth-child(2) { width: 86%; }
+  .win-lines i:nth-child(3) { width: 48%; }
+  .win-lines i:nth-child(4) { width: 72%; }
+  .win-lines i:nth-child(5) { width: 38%; background: rgba(90, 176, 255, .4); }
+  .win-chart { height: calc(100% - 22px); display: flex; align-items: flex-end; gap: 7px; padding: 14px 14px 16px; }
+  .win-chart i { flex: 1; border-radius: 5px 5px 3px 3px; background: linear-gradient(180deg, var(--accent), rgba(53, 208, 127, .16)); height: var(--h); min-height: 8%; }
+  .win-chart i:nth-child(even) { background: linear-gradient(180deg, var(--blue), rgba(90, 176, 255, .14)); }
+  .mock-cursor { position: absolute; left: 56%; top: 62%; width: 22px; height: 22px; pointer-events: none;
+    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .6)); }
+  .mock-tools { position: absolute; right: 12px; top: 38px; display: flex; align-items: center; gap: 3px;
+    padding: 5px 7px; border-radius: 999px; background: rgba(11, 13, 16, .80);
+    border: 1px solid rgba(255, 255, 255, .12); backdrop-filter: blur(8px);
+    font-size: 10.5px; color: #cfd8e3; }
+  .mock-tools .st-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin: 0 4px 0 5px; }
+  .mock-tools .st-txt { margin-right: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mock-tools .st-btn { padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .06); white-space: nowrap; }
+  .mock-tools .st-btn.on { background: rgba(53, 208, 127, .20); color: #8ff0bd; }
+  .mock-tag { position: absolute; left: 22px; bottom: 0; z-index: 2; display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: var(--dim); padding: 7px 14px; border-radius: 999px;
+    background: rgba(15, 20, 27, .94); border: 1px solid var(--line-2);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, .4); white-space: nowrap; }
+  .mock-tag b { color: var(--text); font-weight: 650; }
+  .mock-tag .av { display: flex; }
+  .mock-tag .av i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #0f141b; margin-left: -5px; background: linear-gradient(135deg, #35d07f, #1f9d5f); }
+  .mock-tag .av i:first-child { margin-left: 0; background: linear-gradient(135deg, #5ab0ff, #2a6fb8); }
+  .mock-tag .av i:nth-child(3) { background: linear-gradient(135deg, #f5b83d, #b57d14); }
+
+  /* ---------- 通用 section ---------- */
+  section { padding: 84px 0; position: relative; }
+  section.alt { background: rgba(255, 255, 255, .018); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .sec-head { max-width: 740px; margin: 0 0 38px; }
+  .eyebrow { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); font-weight: 700; margin-bottom: 10px; }
+  .sec-head h2 { margin: 0 0 12px; font-size: clamp(26px, 3.3vw, 36px); line-height: 1.28; font-weight: 700; letter-spacing: .2px; }
+  .sec-head p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.85; }
+  .sec-head.center { margin-left: auto; margin-right: auto; text-align: center; }
+
+  /* ---------- 特性 ---------- */
+  .feat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .feat {
+    background: linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, 0) 46%), var(--card);
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 22px 20px;
+    transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
+  }
+  .feat:hover { border-color: var(--line-2); transform: translateY(-2px); box-shadow: 0 14px 34px rgba(0, 0, 0, .28); }
+  .feat .ico {
+    width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; margin-bottom: 14px;
+    background: var(--accent-soft); border: 1px solid rgba(53, 208, 127, .24); color: var(--accent);
+  }
+  .feat:nth-child(3n + 2) .ico { background: rgba(90, 176, 255, .10); border-color: rgba(90, 176, 255, .24); color: var(--blue); }
+  .feat:nth-child(3n) .ico { background: rgba(245, 184, 61, .09); border-color: rgba(245, 184, 61, .22); color: var(--warn); }
+  .feat h3 { margin: 0 0 6px; font-size: 16px; font-weight: 650; letter-spacing: .2px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .feat h3 .mini { font-size: 10.5px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; }
+  .feat p { margin: 0; font-size: 13.5px; line-height: 1.8; color: var(--muted); }
+  .feat p code, .faq code, .code-note code, .steps code, .panel code, .dl-list code, .dl-note code {
+    font-family: var(--mono); font-size: 12.5px; color: #cfe6ff; background: rgba(90, 176, 255, .10);
+    border: 1px solid rgba(90, 176, 255, .16); padding: 1px 5px; border-radius: 5px; word-break: break-word;
+  }
+
+  /* ---------- 工作流程 ---------- */
+  .flow { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; counter-reset: step; }
+  .flow-step { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px 22px 22px; }
+  .flow-step .num {
+    font-family: var(--mono); font-size: 12px; font-weight: 700; color: var(--accent);
+    display: inline-flex; align-items: center; gap: 8px; margin-bottom: 12px; letter-spacing: .08em;
+  }
+  .flow-step .num::after { content: ""; width: 26px; height: 1px; background: rgba(53, 208, 127, .45); }
+  .flow-step h3 { margin: 0 0 8px; font-size: 17px; font-weight: 650; }
+  .flow-step p { margin: 0; font-size: 13.5px; line-height: 1.85; color: var(--muted); }
+  .flow-step:not(:last-child)::before {
+    content: ""; position: absolute; right: -13px; top: 50%; width: 8px; height: 8px; z-index: 2;
+    border-top: 2px solid rgba(53, 208, 127, .65); border-right: 2px solid rgba(53, 208, 127, .65);
+    transform: translateY(-50%) rotate(45deg);
+  }
+  .flow-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+  .flow-tags span { font-family: var(--mono); font-size: 11.5px; color: var(--dim); padding: 3px 9px; border-radius: 999px; background: rgba(255, 255, 255, .045); border: 1px solid var(--line); }
+
+  /* ---------- 下载 ---------- */
+  .dl-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px; margin-bottom: 34px; }
+  .dl-top .sec-head { margin-bottom: 0; }
+  .dl-top .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .dl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .dl-card {
+    display: flex; flex-direction: column; gap: 14px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, 0) 42%), var(--card);
+    border: 1px solid var(--line); border-radius: var(--radius); padding: 22px;
+    transition: border-color .2s ease, box-shadow .2s ease;
+  }
+  .dl-card:hover { border-color: var(--line-2); box-shadow: 0 16px 38px rgba(0, 0, 0, .26); }
+  .dl-card.featured { border-color: rgba(53, 208, 127, .26); }
+  .dl-head { display: flex; align-items: center; gap: 13px; }
+  .os-ico { width: 42px; height: 42px; flex: none; border-radius: 12px; display: grid; place-items: center;
+    background: rgba(90, 176, 255, .10); border: 1px solid rgba(90, 176, 255, .22); color: var(--blue); }
+  .dl-card.featured .os-ico { background: var(--accent-soft); border-color: rgba(53, 208, 127, .25); color: var(--accent); }
+  .dl-head .titles { flex: 1; min-width: 0; }
+  .dl-head h3 { margin: 0; font-size: 17px; font-weight: 650; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .dl-head .sub { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+  .tag { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(53, 208, 127, .28); color: #8ff0bd; background: rgba(53, 208, 127, .10); }
+  .tag.blue { border-color: rgba(90, 176, 255, .28); color: #a9d4ff; background: rgba(90, 176, 255, .10); }
+  .file-row { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px;
+    background: rgba(0, 0, 0, .26); border: 1px solid var(--line); font-family: var(--mono); font-size: 12.5px; color: #d7e3ef; overflow-x: auto; }
+  .file-row svg { flex: none; color: var(--muted); }
+  .dl-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+  .dl-list li { display: flex; gap: 8px; align-items: flex-start; }
+  .dl-list li::before { content: ""; flex: none; width: 5px; height: 5px; margin-top: 8px; border-radius: 50%; background: rgba(53, 208, 127, .75); }
+  .dl-list li > span { min-width: 0; }
+  .hero-grid > *, .feat, .flow-step, .dl-card, .panel, .faq-item, .adm-item { min-width: 0; }
+  .dl-actions { display: flex; gap: 10px; margin-top: auto; padding-top: 2px; }
+  .dl-actions .btn { flex: 1; }
+  .dl-note { margin: 20px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.8; display: flex; gap: 8px; align-items: flex-start; }
+  .dl-note svg { flex: none; margin-top: 3px; color: var(--accent); }
+
+  /* 代码 / 命令块 */
+  .code-card { margin-top: 22px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .cmd { border-bottom: 1px solid var(--line); }
+  .cmd:last-of-type { border-bottom: 0; }
+  .cmd-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: rgba(255, 255, 255, .025); }
+  .cmd-label { font-size: 12.5px; color: var(--dim); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .cmd-label .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+  .copy-btn { appearance: none; border: 1px solid var(--line-2); background: rgba(255, 255, 255, .05); color: var(--text);
+    font: inherit; font-size: 12px; padding: 4px 11px; border-radius: 7px; cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s, color .15s; }
+  .copy-btn:hover { background: rgba(255, 255, 255, .10); }
+  .copy-btn.ok { border-color: rgba(53, 208, 127, .45); color: #8ff0bd; background: rgba(53, 208, 127, .12); }
+  .cmd pre, .panel pre { margin: 0; padding: 14px 16px 15px; overflow-x: auto; font-family: var(--mono); font-size: 12.8px; line-height: 1.75; color: #d9e6f2; }
+  .code-note { margin: 0; padding: 13px 16px 15px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); line-height: 1.85; }
+
+  /* ---------- 安装步骤 ---------- */
+  .install-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px 24px 22px; }
+  .panel-head { display: flex; align-items: center; gap: 11px; margin-bottom: 16px; }
+  .panel-head .os-ico { width: 36px; height: 36px; border-radius: 10px; }
+  .panel-head h3 { margin: 0; font-size: 17px; font-weight: 650; }
+  .panel-head p { margin: 0; font-size: 12px; color: var(--muted); }
+  .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+  .steps li { display: flex; gap: 12px; font-size: 13.5px; line-height: 1.8; color: var(--dim); }
+  .steps li > div { flex: 1; min-width: 0; }
+  .steps li .n { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 11.5px; font-weight: 700; color: #062013; background: var(--accent); margin-top: 2px; }
+  .steps li b { color: var(--text); font-weight: 650; }
+  .steps li .muted { color: var(--muted); }
+  .panel pre { border: 1px solid var(--line); border-radius: 10px; background: rgba(0, 0, 0, .26); margin-top: 8px; padding: 10px 12px; font-size: 12px; max-width: 100%; overflow-x: auto; }
+  .kbd { display: inline-block; font-family: var(--mono); font-size: 11.5px; padding: 0 5px; border-radius: 4px;
+    border: 1px solid var(--line-2); background: rgba(255, 255, 255, .05); color: var(--text); }
+  .cred { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .cred span { font-size: 12px; color: var(--muted); padding: 4px 10px; border-radius: 8px; background: rgba(255, 255, 255, .035); border: 1px solid var(--line); }
+  .cred b { color: var(--text); font-family: var(--mono); font-weight: 600; }
+
+  /* ---------- 后台与 API ---------- */
+  .admin-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr); gap: 20px; align-items: start; }
+  .adm-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+  .adm-item { padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); }
+  .adm-item b { display: block; font-size: 13.5px; font-weight: 650; margin-bottom: 2px; }
+  .adm-item span { font-size: 12.5px; color: var(--muted); line-height: 1.65; display: block; }
+  .panel-title { margin: 0 0 4px; font-size: 16px; font-weight: 650; display: flex; align-items: center; gap: 8px; }
+  .panel-title .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+  .panel .sub { margin: 0 0 14px; font-size: 12.5px; color: var(--muted); }
+  .endpoint-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .endpoint-list li { display: flex; align-items: baseline; gap: 10px; font-size: 13px; padding: 8px 11px; border-radius: 9px; background: rgba(255, 255, 255, .03); border: 1px solid var(--line); }
+  .endpoint-list code { font-family: var(--mono); font-size: 12px; color: #a9d4ff; white-space: nowrap; }
+  .endpoint-list code.get { color: #8ff0bd; }
+  .endpoint-list span { color: var(--muted); font-size: 12.5px; }
+  .panel pre.json { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, .28); font-size: 12px; }
+  .j-key { color: #8bd0ff; }
+  .j-str { color: #a6ecbf; }
+  .j-num { color: #f3c97a; }
+
+  /* ---------- FAQ ---------- */
+  .faq-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  .faq-item { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; transition: border-color .2s; }
+  .faq-item[open] { border-color: var(--line-2); }
+  .faq-item summary { list-style: none; cursor: pointer; padding: 15px 18px; font-size: 14px; font-weight: 600;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; user-select: none; }
+  .faq-item summary::-webkit-details-marker { display: none; }
+  .faq-item summary::after { content: "+"; flex: none; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center;
+    font-weight: 500; font-size: 16px; color: var(--accent); background: var(--accent-soft); border: 1px solid rgba(53, 208, 127, .22); line-height: 1; transition: transform .2s; }
+  .faq-item[open] summary::after { content: "\2212"; }
+  .faq-item .ans { padding: 0 18px 16px; font-size: 13.5px; line-height: 1.85; color: var(--muted); }
+  .faq-item .ans p { margin: 0 0 6px; }
+  .faq-item .ans p:last-child { margin-bottom: 0; }
+
+  /* ---------- 页脚 ---------- */
+  footer { border-top: 1px solid var(--line); padding: 46px 0 34px; background: rgba(0, 0, 0, .18); }
+  .foot-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); gap: 30px; margin-bottom: 32px; }
+  .foot-brand p { margin: 12px 0 0; font-size: 13px; color: var(--muted); line-height: 1.85; max-width: 320px; }
+  .foot-col h4 { margin: 0 0 12px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); font-weight: 700; }
+  .foot-col ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .foot-col a { color: var(--muted); font-size: 13.5px; }
+  .foot-col a:hover { color: var(--text); text-decoration: none; }
+  .foot-bottom { border-top: 1px solid var(--line); padding-top: 20px; display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; font-size: 12.5px; color: var(--muted); line-height: 1.8; }
+  .foot-bottom .lic { max-width: 760px; }
+
+  /* ---------- 响应式 ---------- */
+  @media (max-width: 980px) {
+    .hero { padding: 52px 0 46px; }
+    .hero-grid { grid-template-columns: 1fr; gap: 44px; }
+    .mock-wrap { max-width: 640px; margin: 0 auto; width: 100%; }
+    .feat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .flow { grid-template-columns: 1fr; }
+    .flow-step:not(:last-child)::before { right: auto; left: 50%; top: auto; bottom: -13px; transform: translateX(-50%) rotate(135deg); }
+    .admin-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .nav-links { display: none; }
+    .dl-grid, .install-grid, .faq-list { grid-template-columns: 1fr; }
+    section { padding: 60px 0; }
+    .foot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .foot-brand { grid-column: 1 / -1; }
+  }
+  @media (max-width: 540px) {
+    .wrap { padding: 0 18px; }
+    .feat-grid { grid-template-columns: 1fr; }
+    .adm-list { grid-template-columns: 1fr; }
+    .mock-tools .st-txt, .mock-tools .st-sep { display: none; }
+    .mock-tag { left: 10px; font-size: 11px; }
+    .dl-actions { flex-direction: column; }
+    .hero-points { gap: 6px 14px; }
+    .brand small { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ======================= 导航 ======================= -->
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top" aria-label="LanCast 首页">
+      <span class="brand-mark">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#35d07f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M8.5 20.5h7"/><circle cx="12" cy="10.5" r="2.2" fill="#35d07f" stroke="none"/>
+        </svg>
+      </span>
+      LanCast
+      <small>v1.0.0</small>
+    </a>
+    <nav class="nav-links" aria-label="页面导航">
+      <a href="#features">功能特性</a>
+      <a href="#how">工作方式</a>
+      <a href="#download">下载</a>
+      <a href="#install">安装步骤</a>
+      <a href="#admin">后台与 API</a>
+      <a href="#faq">常见问题</a>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn primary sm" href="#download">下载安装包</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- ======================= Hero ======================= -->
+  <section class="hero" aria-label="产品简介">
+    <div class="wrap hero-grid">
+      <div>
+        <div class="chips">
+          <span class="chip"><span class="pulse"></span>当前版本 <b>v1.0.0</b></span>
+          <span class="chip">多端模式 · Go 语言</span>
+          <span class="chip">局域网 · 无需外网</span>
+        </div>
+        <h1>把本机屏幕，<br><span class="grad">实时共享到每一块屏幕</span></h1>
+        <p class="lead">
+          <strong>LanCast</strong> 是一款轻量的局域网屏幕共享工具：把本机屏幕画面（以及 Linux 上的系统声音）实时共享给同一局域网内的
+          Windows、手机、平板。观看端<strong>无需安装任何软件</strong>，浏览器打开一个网址就能看。
+        </p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#download">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg>
+            下载 v1.0.0
+          </a>
+          <a class="btn ghost" href="#how">了解工作方式</a>
+        </div>
+        <ul class="hero-points">
+          <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>Windows / Linux · amd64 / arm64</li>
+          <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>单文件可执行 · 内置 Web 与 SQLite</li>
+          <li><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>自动检查新版本</li>
+        </ul>
+      </div>
+
+      <div class="mock-wrap" aria-hidden="true">
+        <div class="mock-glow"></div>
+        <div class="mock">
+          <div class="mock-top">
+            <div class="mock-dots"><i></i><i></i><i></i></div>
+            <div class="mock-url">http://192.168.1.20:5678/</div>
+            <div class="mock-live">LIVE</div>
+          </div>
+          <div class="mock-view">
+            <div class="desk-bar"><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="desk-win w1">
+              <div class="win-head"></div>
+              <div class="win-lines"><i></i><i></i><i></i><i></i><i></i></div>
+            </div>
+            <div class="desk-win w2">
+              <div class="win-head"></div>
+              <div class="win-chart">
+                <i style="--h:38%"></i><i style="--h:58%"></i><i style="--h:46%"></i><i style="--h:76%"></i><i style="--h:62%"></i><i style="--h:88%"></i>
+              </div>
+            </div>
+            <svg class="mock-cursor" viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.6L10 19z" fill="#fff" stroke="#0b0d10" stroke-width="1.5" stroke-linejoin="round"/></svg>
+            <div class="mock-tools">
+              <span class="st-dot"></span><span class="st-txt">1440×810 · 12 fps</span>
+              <span class="st-btn">暂停</span><span class="st-btn on">声音</span><span class="st-btn">适应</span><span class="st-btn">全屏</span>
+            </div>
+          </div>
+        </div>
+        <div class="mock-tag">
+          <span class="av"><i></i><i></i><i></i></span>
+          电脑、平板、手机 <b>同时观看</b>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 功能特性 ======================= -->
+  <section id="features" class="alt" aria-label="功能特性">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow">Features</div>
+        <h2>该有的都有，不该麻烦的都没有</h2>
+        <p>服务端一个可执行文件跑起来，观看端只需要浏览器。从画质、帧率到访问码与后台控制，常用能力都收在一个页面里。</p>
+      </div>
+      <div class="feat-grid">
+        <article class="feat">
+          <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M8.5 20.5h7"/><path d="m10 8 4 2.5-4 2.5z"/></svg></div>
+          <h3>浏览器即看</h3>
+          <p>观看端无需安装任何软件，Windows、手机、平板打开 <code>http://本机IP:5678/</code> 即可观看，页面自适应手机与桌面。</p>
+        </article>
+        <article class="feat">
+          <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="13" height="10" rx="2"/><rect x="14.5" y="9" width="7" height="11" rx="2"/><path d="M6.5 18h5"/></svg></div>
+          <h3>多端同时观看</h3>
+          <p>服务端只抓一次屏幕、编码一帧，再广播给所有在线观看端：电脑、平板、手机与原生客户端可以同时看同一画面。</p>
+        </article>
+        <article class="feat">
+          <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><rect x="7" y="7" width="10" height="7" rx="1.5"/><path d="M7 17h6"/></svg></div>
+          <h3>整屏或指定窗口</h3>
+          <p>可以共享整个屏幕，也可以只投某个程序窗口。目标窗口被遮挡也能看见，最小化或关闭时自动回退到整屏。</p>
+        </article>
+        <article class="feat">
+          <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2.2" fill="#5ab0ff" stroke="none"/><circle cx="15" cy="12" r="2.2" fill="#5ab0ff" stroke="none"/><circle cx="8" cy="18" r="2.2" fill="#5ab0ff" stroke="none"/></svg></div>
+          <h3>画质帧率自由调</h3>
+          <p>输出宽度 2160 至 800 共六档、JPEG 画质 30–95、帧率 1–60 fps，并可选叠加鼠标指针，清晰度与带宽自己平衡。</p>
+        </article>
+        <article class="feat">
+          <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.6 7.6 0 0 1 0 11"/></svg></div>
+          <h3>系统声音同传 <span class="mini">Linux</span></h3>
+          <p>Linux 端把本机系统声音实时编码为 MP3 随画面一起直播，观看页可一键静音；Windows 端声音暂未适配，不影响画面。</p>
+        </article>
+        <article class="feat">
+          <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/><circle cx="12" cy="15" r="1.3" fill="currentColor" stroke="none"/></svg></div>
+          <h3>独立管理后台</h3>
+          <p><code>/admin</code> 集中管理访问码开关与内容、开始 / 暂停 / 停止共享、清晰度、指针、声音、投屏来源、密码与操作日志。</p>
+        </article>
+        <article class="feat">
+          <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4.5h-4.5"/></svg></div>
+          <h3>自动检查最新版</h3>
+          <p>启动即检查并在后台每 6 小时并行查询 Gitee / GitHub 的 Release 与 Tag，后台直接显示当前版本与是否已是最新。</p>
+        </article>
+        <article class="feat">
+          <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8.5 12 3 3 8.5v7L12 21l9-5.5z"/><path d="M3.3 8.7 12 14l8.7-5.3"/><path d="M12 14v7"/></svg></div>
+          <h3>单文件 + SQLite</h3>
+          <p>一个可执行文件内置全部 Web 页面，配置与账号保存在同目录的 <code>lancast.db</code>，无需安装数据库或运行库，拷走即迁移。</p>
+        </article>
+        <article class="feat">
+          <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 8 4 12l4.5 4"/><path d="m15.5 8 4.5 4-4.5 4"/><path d="m13.5 5-3 14"/></svg></div>
+          <h3>开放 API v1</h3>
+          <p><code>/api/v1/info</code> 无鉴权发现服务能力，<code>/stream</code>、<code>/audio</code>、<code>/stats</code> 与后台接口统一走 Bearer 令牌，方便原生客户端接入。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 工作方式 ======================= -->
+  <section id="how" aria-label="工作方式">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow">How it works</div>
+        <h2>采集、编码、分发，三步完成</h2>
+        <p>运行在共享端电脑上的 LanCast 负责抓屏与编码，同一局域网内的设备只需要访问它的 HTTP 服务。</p>
+      </div>
+      <div class="flow">
+        <div class="flow-step">
+          <div class="num">STEP 01</div>
+          <h3>采集本机画面</h3>
+          <p>Linux 通过 X11 / XFixes 抓取桌面、窗口与鼠标指针；Windows 使用 GDI（BitBlt / PrintWindow）纯 Go 抓屏。声音在 Linux 上来自 PulseAudio monitor 源。</p>
+          <div class="flow-tags"><span>X11 / XFixes</span><span>Windows GDI</span><span>PulseAudio</span></div>
+        </div>
+        <div class="flow-step">
+          <div class="num">STEP 02</div>
+          <h3>缩放与编码</h3>
+          <p>按设定的输出宽度做双线性缩放、叠加指针，编码为 JPEG（声音编码为 MP3）。画面无变化时自动跳过，空闲时挂起抓取以节省资源。</p>
+          <div class="flow-tags"><span>双线性缩放</span><span>JPEG</span><span>MP3 · ffmpeg</span></div>
+        </div>
+        <div class="flow-step">
+          <div class="num">STEP 03</div>
+          <h3>分发给所有观看端</h3>
+          <p>编码好的帧与音频通过 <code>/stream</code>（MJPEG）和 <code>/audio</code>（MP3）实时广播给所有观看端；<code>/admin</code> 与 <code>/api/v1</code> 同时提供管理与接入能力。</p>
+          <div class="flow-tags"><span>MJPEG 流</span><span>MP3 流</span><span>HTTP + SQLite</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 下载 ======================= -->
+  <section id="download" class="alt" aria-label="下载">
+    <div class="wrap">
+      <div class="dl-top">
+        <div class="sec-head">
+          <div class="eyebrow">Download</div>
+          <h2>下载 LanCast <span style="color:var(--accent)">v1.0.0</span></h2>
+          <p>安装包发布在 Gitee 与 GitHub 的版本列表（Releases）。打开最新版本，在「附件 / Assets」中按设备下载对应的文件即可。</p>
+        </div>
+        <div class="btn-row">
+          <a class="btn primary" href="https://github.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.7.5.5 5.7.5 12a11.5 11.5 0 0 0 7.9 10.9c.6.1.8-.2.8-.6v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.7.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .4.2.7.8.6A11.5 11.5 0 0 0 23.5 12C23.5 5.7 18.3.5 12 .5z"/></svg>
+            GitHub Releases
+          </a>
+          <a class="btn" href="https://gitee.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg>
+            Gitee Releases
+          </a>
+        </div>
+      </div>
+
+      <div class="dl-grid">
+        <article class="dl-card featured">
+          <div class="dl-head">
+            <div class="os-ico">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.6 10.6 4.5v6.9H3V5.6zm0 12.8 7.6 1.1v-6.8H3v5.7zM11.7 4.3 21 3v8.4h-9.3V4.3zm0 15.4L21 21v-8.4h-9.3v7.1z"/></svg>
+            </div>
+            <div class="titles">
+              <h3>Windows x64 <span class="tag">最常用</span></h3>
+              <p class="sub">普通 64 位 Windows 10 / 11 电脑（amd64）</p>
+            </div>
+          </div>
+          <div class="file-row">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/></svg>
+            <span>lancast-windows-amd64.zip</span>
+          </div>
+          <ul class="dl-list">
+            <li><span>包内含 <code>lancast-server.exe</code>、<code>start_lancast.vbs</code> / <code>stop_lancast.vbs</code>、<code>start.bat</code> 与 SHA256 校验文件</span></li>
+            <li><span>解压后双击 <code>start_lancast.vbs</code> 后台启动，无需安装运行库</span></li>
+            <li><span>Windows 端暂不支持共享声音，画面共享不受影响</span></li>
+          </ul>
+          <div class="dl-actions">
+            <a class="btn primary" href="https://github.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">GitHub 下载</a>
+            <a class="btn ghost" href="https://gitee.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">Gitee 下载</a>
+          </div>
+        </article>
+
+        <article class="dl-card">
+          <div class="dl-head">
+            <div class="os-ico">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.6 10.6 4.5v6.9H3V5.6zm0 12.8 7.6 1.1v-6.8H3v5.7zM11.7 4.3 21 3v8.4h-9.3V4.3zm0 15.4L21 21v-8.4h-9.3v7.1z"/></svg>
+            </div>
+            <div class="titles">
+              <h3>Windows ARM64</h3>
+              <p class="sub">骁龙本等 Windows on ARM 设备（arm64）</p>
+            </div>
+          </div>
+          <div class="file-row">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/></svg>
+            <span>lancast-windows-arm64.zip</span>
+          </div>
+          <ul class="dl-list">
+            <li><span>包内含 ARM64 版 <code>lancast-server.exe</code>、启停脚本与 SHA256 校验文件</span></li>
+            <li><span>适用于 Windows 11 ARM 笔记本、二合一平板等设备</span></li>
+            <li><span>确认系统类型：设置 → 系统 → 系统信息，查看「系统类型」</span></li>
+          </ul>
+          <div class="dl-actions">
+            <a class="btn" href="https://github.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">GitHub 下载</a>
+            <a class="btn ghost" href="https://gitee.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">Gitee 下载</a>
+          </div>
+        </article>
+
+        <article class="dl-card">
+          <div class="dl-head">
+            <div class="os-ico">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M8 8.5 10.5 11 8 13.5"/><path d="M12.5 13.5H16"/></svg>
+            </div>
+            <div class="titles">
+              <h3>Linux x86_64 <span class="tag blue">amd64</span></h3>
+              <p class="sub">银河麒麟 / Ubuntu / Debian 等，<code>uname -m</code> 为 <code>x86_64</code></p>
+            </div>
+          </div>
+          <div class="file-row">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/></svg>
+            <span>lancast-linux-amd64.tar.gz</span>
+          </div>
+          <ul class="dl-list">
+            <li><span>包内含 <code>lancast-server</code>、<code>start.sh</code> / <code>stop.sh</code>、README 与 SHA256 校验文件</span></li>
+            <li><span>使用 zig 以 glibc 2.28 为目标交叉编译，兼容银河麒麟 V10 SP1 及更新系统</span></li>
+            <li><span>需要 X11 / XWayland 桌面环境，并安装 <code>libx11-6</code></span></li>
+          </ul>
+          <div class="dl-actions">
+            <a class="btn" href="https://github.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">GitHub 下载</a>
+            <a class="btn ghost" href="https://gitee.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">Gitee 下载</a>
+          </div>
+        </article>
+
+        <article class="dl-card featured">
+          <div class="dl-head">
+            <div class="os-ico">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M8 8.5 10.5 11 8 13.5"/><path d="M12.5 13.5H16"/></svg>
+            </div>
+            <div class="titles">
+              <h3>Linux ARM64 <span class="tag">银河麒麟 ARM</span></h3>
+              <p class="sub">银河麒麟 ARM 等设备，<code>uname -m</code> 为 <code>aarch64</code></p>
+            </div>
+          </div>
+          <div class="file-row">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/></svg>
+            <span>lancast-linux-arm64.tar.gz</span>
+          </div>
+          <ul class="dl-list">
+            <li><span>包内含 arm64 版 <code>lancast-server</code>、<code>start.sh</code> / <code>stop.sh</code>、README 与 SHA256 校验文件</span></li>
+            <li><span>glibc 2.28 目标编译，已在银河麒麟 V10 SP1（aarch64）环境适配</span></li>
+            <li><span>支持 X11 / XWayland 桌面，可共享画面与 PulseAudio 系统声音</span></li>
+          </ul>
+          <div class="dl-actions">
+            <a class="btn primary" href="https://github.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">GitHub 下载</a>
+            <a class="btn ghost" href="https://gitee.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">Gitee 下载</a>
+          </div>
+        </article>
+      </div>
+
+      <p class="dl-note">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".6" fill="currentColor"/></svg>
+        <span>不确定下哪个？先看系统位数：Windows 在「设置 → 系统 → 系统信息」查看系统类型；Linux 执行 <code>uname -m</code>，输出 <code>x86_64</code> 选 amd64，输出 <code>aarch64</code> 选 arm64。每个压缩包内都带有 SHA256 校验文件，下载后可自行核对。</span>
+      </p>
+
+      <div class="code-card">
+        <div class="cmd">
+          <div class="cmd-top">
+            <span class="cmd-label"><span class="dot"></span>Linux 一键安装脚本 · GitHub（经 v4.gh-proxy.org 加速）</span>
+            <button class="copy-btn" type="button" data-copy='curl -fsSL "https://v4.gh-proxy.org/https://raw.githubusercontent.com/kaysarsoft/LanCast/master/install.sh" -o install.sh && sudo bash install.sh'>复制</button>
+          </div>
+          <pre><code>curl -fsSL "https://v4.gh-proxy.org/https://raw.githubusercontent.com/kaysarsoft/LanCast/master/install.sh" -o install.sh &amp;&amp; sudo bash install.sh</code></pre>
+        </div>
+        <div class="cmd">
+          <div class="cmd-top">
+            <span class="cmd-label"><span class="dot"></span>Linux 一键安装脚本 · Gitee 源码</span>
+            <button class="copy-btn" type="button" data-copy='curl -fsSL "https://gitee.com/kaysarsoft/LanCast/raw/master/install.sh" -o install.sh && sudo bash install.sh'>复制</button>
+          </div>
+          <pre><code>curl -fsSL "https://gitee.com/kaysarsoft/LanCast/raw/master/install.sh" -o install.sh &amp;&amp; sudo bash install.sh</code></pre>
+        </div>
+        <p class="code-note">脚本自动识别架构并从 Release 下载安装包（默认走 GitHub 加速代理，失败自动回退 GitHub 直连与 Gitee），校验 SHA256 后安装到 <code>/opt/lancast</code>，注册 systemd 服务 <code>lancast</code> 并生成管理命令 <code>sudo lancast</code>（安装 / 更新 / 卸载 / 启停 / 状态 / 重置密码 / 日志）。可用环境变量 <code>LANCAST_PORT</code>、<code>LANCAST_USER</code>、<code>LANCAST_DISPLAY</code> 覆盖默认值。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 安装步骤 ======================= -->
+  <section id="install" aria-label="安装步骤">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow">Get started</div>
+        <h2>几分钟完成安装</h2>
+        <p>下载对应平台的压缩包，解压后直接运行即可。默认监听 <code style="font-family:var(--mono);color:#cfe6ff">5678</code> 端口，首次启动自动生成数据库 <code style="font-family:var(--mono);color:#cfe6ff">lancast.db</code>。</p>
+      </div>
+      <div class="install-grid">
+        <article class="panel">
+          <div class="panel-head">
+            <div class="os-ico">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.6 10.6 4.5v6.9H3V5.6zm0 12.8 7.6 1.1v-6.8H3v5.7zM11.7 4.3 21 3v8.4h-9.3V4.3zm0 15.4L21 21v-8.4h-9.3v7.1z"/></svg>
+            </div>
+            <div>
+              <h3>Windows 安装</h3>
+              <p>Windows 10 / 11 · 解压即用</p>
+            </div>
+          </div>
+          <ol class="steps">
+            <li><span class="n">1</span><div>把 <code>lancast-windows-amd64.zip</code>（ARM 设备用 arm64 包）解压到固定目录，例如 <code>C:\LanCast</code>，不要直接在压缩包里运行。</div></li>
+            <li><span class="n">2</span><div>双击 <b><code>start_lancast.vbs</code></b> 后台隐藏启动（推荐）；也可以双击 <code>start.bat</code> 弹出控制台并自动打开观看页。</div></li>
+            <li><span class="n">3</span><div>如弹出防火墙提示，勾选「专用网络」并允许访问；没有弹窗时可用管理员命令行放行端口：<pre>netsh advfirewall firewall add rule name="LanCast 5678" dir=in action=allow protocol=TCP localport=5678</pre></div></li>
+            <li><span class="n">4</span><div>查看本机 IP（<code>ipconfig</code>），在同一局域网内的设备浏览器打开 <b><code>http://本机IP:5678/</code></b> 观看，<b><code>/admin</code></b> 进入后台。</div></li>
+            <li><span class="n">5</span><div>停止服务：双击 <code>stop_lancast.vbs</code>，或在启动的终端窗口按 <span class="kbd">Ctrl</span>+<span class="kbd">C</span>。</div></li>
+          </ol>
+          <div class="cred"><span>默认账号 <b>admin</b></span><span>默认密码 <b>kaysar123</b></span><span>首次登录后请修改密码</span></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <div class="os-ico">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M8 21h8"/><path d="M12 17v4"/><path d="M8 8.5 10.5 11 8 13.5"/><path d="M12.5 13.5H16"/></svg>
+            </div>
+            <div>
+              <h3>Linux 安装</h3>
+              <p>银河麒麟 V10 SP1 / Ubuntu / Debian · glibc ≥ 2.28</p>
+            </div>
+          </div>
+          <ol class="steps">
+            <li><span class="n">1</span><div><b>推荐：</b>运行上方一键安装脚本，自动下载、校验并注册 systemd 服务。之后用 <code>sudo lancast</code> 打开管理菜单（更新 / 卸载 / 启停 / 状态 / 重置密码 / 日志）。</div></li>
+            <li><span class="n">2</span><div><b>手动安装：</b>下载对应架构的 <code>lancast-linux-&lt;arch&gt;.tar.gz</code>，解压后进入目录执行：
+              <pre>tar -xzf lancast-linux-&lt;arch&gt;.tar.gz
+cd lancast-linux-&lt;arch&gt;
+bash start.sh</pre></div></li>
+            <li><span class="n">3</span><div>安装运行依赖（桌面系统一般自带）：<pre>sudo apt install libx11-6 libxfixes3 pulseaudio-utils ffmpeg</pre></div></li>
+            <li><span class="n">4</span><div>放行防火墙端口：<pre>sudo ufw allow 5678/tcp
+# 或 firewalld
+sudo firewall-cmd --add-port=5678/tcp --permanent &amp;&amp; sudo firewall-cmd --reload</pre></div></li>
+            <li><span class="n">5</span><div>局域网设备浏览器打开 <b><code>http://本机IP:5678/</code></b> 观看，<b><code>/admin</code></b> 进入后台；停止服务执行 <code>bash stop.sh</code>。</div></li>
+          </ol>
+          <div class="cred"><span>默认端口 <b>5678</b></span><span>需要 X11 / XWayland 桌面</span><span>声音依赖 <b>ffmpeg</b></span></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= 后台与 API ======================= -->
+  <section id="admin" class="alt" aria-label="后台与 API">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow">Admin &amp; API</div>
+        <h2>后台可控，接口开放</h2>
+        <p>浏览器打开 <code>/admin</code> 即可管理全部运行参数，保存即生效并写入 SQLite；第三方或原生客户端统一通过 <code>/api/v1</code> 接入。</p>
+      </div>
+      <div class="admin-grid">
+        <div class="panel">
+          <h3 class="panel-title"><span class="dot"></span>管理后台（/admin）</h3>
+          <p class="sub">账号 admin，登录会话 12 小时，修改密码后其它设备会话自动失效。</p>
+          <div class="adm-list">
+            <div class="adm-item"><b>共享控制</b><span>开始 / 暂停 / 停止共享，状态持久化，重启后保持</span></div>
+            <div class="adm-item"><b>访问码</b><span>开关与自定义（1~32 位），留空自动生成 6 位随机码</span></div>
+            <div class="adm-item"><b>清晰度 / 画质 / 帧率</b><span>输出宽度六档、JPEG 画质 30–95、帧率 1–60 fps</span></div>
+            <div class="adm-item"><b>投屏来源</b><span>整屏共享或指定程序窗口，列表可刷新</span></div>
+            <div class="adm-item"><b>声音与指针</b><span>是否共享本机声音、是否叠加鼠标指针</span></div>
+            <div class="adm-item"><b>运行状态</b><span>输出分辨率、实测帧率、观看人数、编码耗时</span></div>
+            <div class="adm-item"><b>软件版本</b><span>当前 / 最新版本、检查时间、立即检查更新</span></div>
+            <div class="adm-item"><b>修改密码 / 日志</b><span>PBKDF2-HMAC-SHA256 加盐存储，最近操作可查</span></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3 class="panel-title"><span class="dot" style="background:var(--blue)"></span>开放 API 与观看端</h3>
+          <p class="sub">观看访问码支持 <code>?k=</code>、<code>X-Share-Token</code> 或 <code>Authorization: Bearer</code>；后台登录返回 token。</p>
+          <ul class="endpoint-list">
+            <li><code>GET /</code><span>自适应观看页（MJPEG 画面 + MP3 声音）</span></li>
+            <li><code class="get">GET /api/v1/info</code><span>服务发现：名称、版本、状态、声音能力、端点</span></li>
+            <li><code>GET /stream</code><span>MJPEG 实时视频流（multipart/x-mixed-replace）</span></li>
+            <li><code>GET /audio</code><span>本机系统声音实时流（audio/mpeg）</span></li>
+            <li><code>GET /api/stats</code><span>帧率、观看人数、输出尺寸等运行统计</span></li>
+            <li><code>POST /api/v1/admin/*</code><span>配置、共享控制、来源切换、版本检查等后台接口</span></li>
+          </ul>
+          <pre class="json"><code><span class="j-key">$</span> curl http://&lt;本机IP&gt;:5678/api/v1/info
+{
+  <span class="j-key">"name"</span>: <span class="j-str">"LanCast"</span>,
+  <span class="j-key">"version"</span>: <span class="j-str">"1.0.0"</span>,
+  <span class="j-key">"latest_version"</span>: <span class="j-str">""</span>,
+  <span class="j-key">"update_available"</span>: <span class="j-num">false</span>,
+  <span class="j-key">"mode"</span>: <span class="j-str">"multi-terminal"</span>,
+  <span class="j-key">"protocol"</span>: <span class="j-str">"mjpeg"</span>,
+  <span class="j-key">"sharing_state"</span>: <span class="j-str">"running"</span>,
+  <span class="j-key">"access_code_required"</span>: <span class="j-num">false</span>,
+  <span class="j-key">"auth"</span>: [<span class="j-str">"cookie"</span>, <span class="j-str">"bearer"</span>]
+}</code></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= FAQ ======================= -->
+  <section id="faq" aria-label="常见问题">
+    <div class="wrap">
+      <div class="sec-head">
+        <div class="eyebrow">FAQ</div>
+        <h2>常见问题</h2>
+        <p>安装与使用过程中最常见的一些疑问。更多细节（命令行参数、接口示例、编译环境）可在仓库的 README 中查看。</p>
+      </div>
+      <div class="faq-list">
+        <details class="faq-item" open>
+          <summary>观看端需要安装软件吗？</summary>
+          <div class="ans"><p>不需要。观看端只要是能打开浏览器的设备（Windows 电脑、手机、平板等），与运行 LanCast 的电脑处在同一局域网内，访问 <code>http://本机IP:5678/</code> 即可，画面只读，不会回传键盘鼠标操作。</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>支持哪些操作系统和架构？</summary>
+          <div class="ans"><p>提供四个平台的安装包：Windows amd64、Windows arm64、Linux amd64、Linux arm64。Linux 版面向 X11 / XWayland 桌面环境，以 glibc 2.28 为目标编译，兼容银河麒麟 V10 SP1、Ubuntu、Debian 等发行版。</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>为什么观看时没有声音？</summary>
+          <div class="ans"><p>Windows 端目前暂未适配声音采集，只共享画面。Linux 端需要系统运行 PulseAudio 并安装带 <code>libmp3lame</code> 的 <code>ffmpeg</code>，并在后台开启「共享本机声音」。缺少 ffmpeg 只会让声音不可用，<b>不影响画面共享</b>。</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>5678 端口被占用怎么办？</summary>
+          <div class="ans"><p>启动时指定其它端口，例如 Linux 执行 <code>bash start.sh --port 5679</code>（systemd 安装可用 <code>LANCAST_PORT=5679</code> 重新安装），Windows 修改 <code>start_lancast.vbs</code> 中的 <code>--port 5678</code>，并记得在防火墙放行新端口。</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>如何设置或关闭访问码？</summary>
+          <div class="ans"><p>登录 <code>/admin</code> 后台，在「访问码」区域开启开关并填写内容（1~32 位、不含空白，留空保存会自动生成 6 位随机码）。开启后观看地址需要带 <code>?k=访问码</code>，接口可用 <code>X-Share-Token</code> 或 Bearer 传入。关闭后，局域网内知道地址即可观看。</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>忘记后台密码怎么办？</summary>
+          <div class="ans"><p>停掉服务后删除程序目录下的 <code>lancast.db</code>（连同 <code>-wal</code> / <code>-shm</code>）再启动，会恢复默认设置和默认密码 <code>kaysar123</code>。注意这也会清空访问码、画质等全部配置。</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>软件如何判断自己是不是最新版？</summary>
+          <div class="ans"><p>启动后立即检查一次，之后每 6 小时自动并行查询 Gitee 与 GitHub 的 Release（没有 Release 时回退到 Tag 列表），取其中较高的版本号与当前版本按「主.次.修订」比较。后台「软件版本」卡片可查看结果并点「立即检查更新」。断网或接口超时只会显示检查失败，不影响屏幕共享。</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>Linux 上无法抓屏或画面黑屏？</summary>
+          <div class="ans"><p>抓屏依赖 X11 / XWayland：请使用图形桌面会话（如银河麒麟 UKUI、XFCE），并确认已安装 <code>libx11-6</code>。纯 Wayland 且没有 XWayland 的环境暂不支持；通过 systemd 运行时，服务需要以桌面用户身份运行并设置正确的 <code>DISPLAY</code> 与 <code>XAUTHORITY</code>（一键脚本会自动检测）。</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>如何升级或卸载？</summary>
+          <div class="ans"><p><b>升级：</b>下载新版本安装包，替换可执行文件并保留 <code>lancast.db</code> 即可；Linux 一键安装版可执行 <code>sudo lancast</code> 选择「更新」。<b>卸载：</b>Windows 删除程序目录即可（无注册表残留）；Linux 执行 <code>sudo lancast</code> 选择「卸载」，或停用并删除 systemd 服务与 <code>/opt/lancast</code>。</p></div>
+        </details>
+        <details class="faq-item">
+          <summary>可以商用或二次开发吗？</summary>
+          <div class="ans"><p>本项目源代码公开，但采用「源码可见（Source-Available）」许可：禁止商业使用，禁止修改、改编、制作衍生作品及分发衍生作品。如需商业使用或二次开发，请联系作者取得书面授权，详见仓库中的 <a href="https://gitee.com/kaysarsoft/LanCast/blob/master/LICENSE" target="_blank" rel="noopener">LICENSE</a>。</p></div>
+        </details>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ======================= 页脚 ======================= -->
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="#top">
+          <span class="brand-mark">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#35d07f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="2.5" y="4" width="19" height="13" rx="2.5"/><path d="M8.5 20.5h7"/><circle cx="12" cy="10.5" r="2.2" fill="#35d07f" stroke="none"/>
+            </svg>
+          </span>
+          LanCast
+        </a>
+        <p>轻量的局域网屏幕共享工具：一个可执行文件，浏览器即看，支持 Windows 与 Linux（银河麒麟）多端部署。</p>
+      </div>
+      <div class="foot-col">
+        <h4>产品</h4>
+        <ul>
+          <li><a href="#features">功能特性</a></li>
+          <li><a href="#how">工作方式</a></li>
+          <li><a href="#download">下载安装包</a></li>
+          <li><a href="#install">安装步骤</a></li>
+          <li><a href="#faq">常见问题</a></li>
+        </ul>
+      </div>
+      <div class="foot-col">
+        <h4>下载与仓库</h4>
+        <ul>
+          <li><a href="https://gitee.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">Gitee Releases</a></li>
+          <li><a href="https://github.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">GitHub Releases</a></li>
+          <li><a href="https://gitee.com/kaysarsoft/LanCast" target="_blank" rel="noopener">Gitee 仓库</a></li>
+          <li><a href="https://github.com/kaysarsoft/LanCast" target="_blank" rel="noopener">GitHub 仓库</a></li>
+        </ul>
+      </div>
+      <div class="foot-col">
+        <h4>文档</h4>
+        <ul>
+          <li><a href="https://gitee.com/kaysarsoft/LanCast/blob/master/README.md" target="_blank" rel="noopener">使用文档（README）</a></li>
+          <li><a href="https://gitee.com/kaysarsoft/LanCast/blob/master/install.sh" target="_blank" rel="noopener">Linux 安装脚本</a></li>
+          <li><a href="https://gitee.com/kaysarsoft/LanCast/blob/master/LICENSE" target="_blank" rel="noopener">许可协议</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <div>Copyright &copy; 2026 kaysarsoft（凯撒）· LanCast v1.0.0</div>
+      <div class="lic">源码可见（Source-Available）许可：禁止商业使用，禁止二次开发及分发衍生作品，详见 LICENSE。</div>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  var buttons = document.querySelectorAll(".copy-btn");
+  Array.prototype.forEach.call(buttons, function (btn) {
+    btn.addEventListener("click", function () {
+      var text = btn.getAttribute("data-copy") || "";
+      if (!text) { return; }
+      function done(ok) {
+        btn.textContent = ok ? "已复制" : "复制失败";
+        btn.classList.toggle("ok", !!ok);
+        clearTimeout(btn._t);
+        btn._t = setTimeout(function () {
+          btn.textContent = "复制";
+          btn.classList.remove("ok");
+        }, 1600);
+      }
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallbackCopy(text)); });
+      } else {
+        done(fallbackCopy(text));
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>

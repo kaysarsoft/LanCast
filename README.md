@@ -76,6 +76,7 @@ LanCast/
 │       ├── handles/              base/index/stats/stream/audio/auth/config/admin/sources/sharing/update 接口实现
 │       └── web/                  embed.go + static/index.html + static/admin.html
 ├── pkg/utils/net.go              局域网 IP 探测等通用工具
+├── docs/index.html               产品介绍与下载页（单文件静态网页，可直接用 Gitee/GitHub Pages 托管）
 ├── install.sh                     Linux 一键安装 / 更新 / 卸载管理脚本（systemd，默认 GitHub 加速代理下载）
 ├── scripts/build-linux-x11.sh    Linux X11+CGO 交叉编译脚本（zig cc，glibc 2.28）
 ├── .github/workflows/go.yml      GitHub Actions：Windows/Linux × amd64/arm64 四端打包（仅 Artifacts，不发布 Release）
