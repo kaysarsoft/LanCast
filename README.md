@@ -2,7 +2,7 @@
 
 > **许可协议（重要）**：本项目源代码公开，但**禁止商业使用**、**禁止二次开发（修改、改编、制作衍生作品）及分发衍生作品**，详见 [LICENSE](LICENSE)。本项目属于“源码可见（Source-Available）”项目，**不是 OSI 认可的开源许可证**；如需商业使用或二次开发，请联系作者取得书面授权。
 
-把本机（银河麒麟 V10，Wayland/XWayland 桌面）的屏幕画面与**本机系统声音**实时共享给同一局域网内的 **Windows / 手机 / 平板 / 其它原生客户端**。  
+把本机的屏幕画面（Linux 为 X11/XWayland 桌面，Windows 为 GDI 抓屏）与**本机系统声音**（Linux PulseAudio，Windows 暂未适配）实时共享给同一局域网内的 **Windows / 手机 / 平板 / 其它原生客户端**。  
 观看端不用装任何软件，浏览器打开一个网址即可观看（只读，不传键盘鼠标）；后台可管理访问码、清晰度、帧率、指针、**是否共享声音**与操作日志。
 
 工程采用模块化分层结构：`cmd` → `internal/bootstrap` → `internal/server`（Gin 路由 + handles + middlewares）→ `internal/op`（业务存储）→ `internal/model` + `internal/db`（GORM + SQLite）→ `internal/conf`；抓屏/渲染/广播在 `internal/capture`，系统声音采集与广播在 `internal/audio`，通用工具在 `pkg/utils`，前端静态资源内嵌（`internal/server/web`），编译后是 **单文件可执行程序**。
@@ -31,7 +31,7 @@
 ## 目录结构
 
 ```
-screen-share-go/
+screen-sharing/
 ├── main.go                       仅调用 cmd.Execute()
 ├── cmd/
 │   ├── root.go                   cobra 根命令（版本、Use、RunE）
@@ -45,10 +45,11 @@ screen-share-go/
 │   │   ├── const.go              版本号、默认后台账号、会话时长等常量
 │   │   └── token.go              随机访问码生成
 │   ├── model/models.go           GORM 模型：Setting / Admin / Session / Log
-│   ├── db/db.go                  GORM + SQLite 初始化、WAL、AutoMigrate
+│   ├── db/db.go                  GORM + 纯 Go SQLite 初始化、WAL、AutoMigrate
 │   ├── op/
 │   │   ├── init.go               首次建库导入旧 config.json
 │   │   ├── setting.go            设置读写（settings 表）与运行时配置更新
+│   │   ├── sharing.go            共享状态持久化（settings 表 sharing_state）
 │   │   ├── password.go           PBKDF2 哈希、默认账号、校验/生成哈希
 │   │   ├── session.go            后台会话（sessions 表，重启不掉登录）
 │   │   └── log.go                操作日志（logs 表，保留最近 300 条）
@@ -62,6 +63,9 @@ screen-share-go/
 │   │   └── hub.go                帧分发中心（一帧广播给所有观看端）
 │   ├── audio/
 │   │   └── manager.go            本机系统声音采集：PulseAudio monitor 源 → ffmpeg(MP3) → 订阅者广播
+│   ├── platform/
+│   │   ├── console_windows.go    Windows 控制台关闭快速编辑（防止日志阻塞导致后台无响应）
+│   │   └── console_other.go      非 Windows 空实现
 │   └── server/
 │       ├── router.go             路由装配：观看端 / 管理端 / 开放 API v1
 │       ├── middlewares/
@@ -70,15 +74,19 @@ screen-share-go/
 │       ├── handles/              base/index/stats/stream/audio/auth/config/admin/sources/sharing 接口实现
 │       └── web/                  embed.go + static/index.html + static/admin.html
 ├── pkg/utils/net.go              局域网 IP 探测等通用工具
-├── screen-share.db               SQLite 数据库（唯一数据源）
-├── config.json.bak               旧版 JSON 配置（首次建库自动导入后改名留档）
-├── build.sh / start.sh / stop.sh
+├── scripts/build-linux-x11.sh    Linux X11+CGO 交叉编译脚本（zig cc，glibc 2.28）
+├── .github/workflows/go.yml      GitHub Actions：Windows/Linux × amd64/arm64 四端打包（仅 Artifacts，不发布 Release）
+├── build.sh / start.sh / stop.sh                     Linux 编译与启停
+├── build.bat / start.bat                             Windows 编译与一键启动
+├── start_screen_share.vbs / stop_screen_share.vbs    Windows 后台启停脚本
+├── screen-share.db               SQLite 数据库（运行时生成，唯一数据源）
+├── config.json.bak               旧版 JSON 配置（运行时导入后改名留档）
 ```
 
 ## 快速开始
 
 ```bash
-cd screen-share-go
+cd screen-sharing
 bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动编译
 ```
 
@@ -88,7 +96,7 @@ bash start.sh --port 5678       # 已有二进制直接跑；没有会先自动�
 - 后台管理：`http://<本机IP>:5678/admin`，账号 **admin**，默认密码见 `internal/conf/const.go` 的 `DefaultAdminPassword`（首次登录后请立即修改）
 - 开放 API 发现：`http://<本机IP>:5678/api/v1/info`
 
-观看页操作：按 `F` 全屏、`空格` 暂停、`M` 切换 1:1、`A` 开关声音（工具栏「声音」按钮会显示当前是否共享声音/已静音/已关闭）。停止共享：执行 `bash stop.sh`。
+观看页操作：按 `F` 全屏、`空格` 暂停、`M` 切换 1:1、`A` 开关声音（工具栏「声音」按钮会显示当前是否共享声音/已静音/已关闭）。停止共享：Linux 执行 `bash stop.sh`，Windows 双击 `stop_screen_share.vbs`。
 
 ## 多端构建（Windows / Linux）
 
@@ -139,11 +147,11 @@ GitHub Actions（`.github/workflows/go.yml`）在 push / PR / 手动触发时自
 | Linux（无 CGO 降级） | 占位（不可抓屏） | 无 | 无 | 同左 |
 | Windows | GDI `BitBlt` | `DrawIconEx` 画入画面 | `PrintWindow` + `EnumWindows` | 暂未适配（缺少 ffmpeg 只代表声音不可用，后台显示「不可用」，画面共享不受影响） |
 
-> Windows 构建产物在 Git Bash 下没有 `start.sh`/`stop.sh`，直接运行 exe 或 `start.bat` 即可；Linux 使用 `bash start.sh` / `bash stop.sh`。
+> Windows 构建产物在 Git Bash 下没有 `start.sh`/`stop.sh`，可直接运行 exe，或使用 `start.bat`、`start_screen_share.vbs` / `stop_screen_share.vbs`；Linux 使用 `bash start.sh` / `bash stop.sh`。
 
 ## 数据库（SQLite + GORM）
 
-数据库文件默认 `screen-share-go/screen-share.db`（`--db` 可改），WAL 模式，GORM 自动建表/迁移（兼容旧版库表结构）。
+数据库文件默认在程序同目录的 `screen-share.db`（`--db` 可改），WAL 模式，GORM 自动建表/迁移（兼容旧版库表结构）。
 
 | 表          | 字段                                                         | 存放内容                                                                         |
 | ---------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------- |
@@ -298,11 +306,11 @@ curl -s http://127.0.0.1:5678/api/v1/info
 
 ## 编译环境与依赖
 
-- Go 1.25+、gcc、libX11 运行库（系统自带）。
-- 声音共享（可选）：PulseAudio（`pactl`）+ `ffmpeg`（需带 `libmp3lame` 编码器）；未安装/未运行时仅声音不可用，画面共享不受影响。
-- Web 框架：**Gin**（路由 / 中间件 / JSON）；ORM：**GORM + gorm.io/driver/sqlite**（底层 mattn/go-sqlite3，cgo 编译）；CLI：**Cobra**；前端通过 `go:embed` 内嵌。
+- Go 1.25+；Linux 编译 X11 抓屏需 gcc（或交叉编译用 zig）与 libX11 运行库；Windows 纯 Go 编译，无需 C 编译器。
+- 声音共享（可选）：PulseAudio（`pactl`）+ `ffmpeg`（需带 `libmp3lame` 编码器）；未安装/未运行时仅声音不可用，画面共享不受影响；Windows 端声音暂未适配。
+- Web 框架：**Gin**（路由 / 中间件 / JSON）；ORM：**GORM + github.com/glebarez/sqlite**（底层 modernc.org/sqlite，纯 Go 无 cgo）；CLI：**Cobra**；前端通过 `go:embed` 内嵌。
 - XFixes 用 `dlopen("libXfixes.so.3")` 动态加载，不需要 `-dev` 头文件和软链接；没装 XFixes 也能跑，只是没有鼠标指针。
-- 编译命令见 `build.sh`：`CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o screen-share-server .`
+- 编译命令：Linux 见 `build.sh`（`CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o screen-share-server .`）；Windows 见 `build.bat`（`CGO_ENABLED=0`）。
 
 ## 常见问题
 

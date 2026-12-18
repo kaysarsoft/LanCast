@@ -127,7 +127,6 @@ func printBanner(cfg conf.Config, dbPath string, srcW, srcH int, hub *capture.Hu
 	}
 	ow, oh := conf.OutDims(cfg, srcW, srcH)
 	line := strings.Repeat("=", 62)
-	_ = hub
 	fmt.Println(line)
 	fmt.Println("  屏幕共享已启动（Go 版 · 多端模式）")
 	fmt.Printf("  本机自测 : http://127.0.0.1:%s%s\n", portStr, q)

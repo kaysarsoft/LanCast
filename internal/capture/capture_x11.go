@@ -352,6 +352,7 @@ func OpenCapture(display string) (*Capture, error) {
 	C.x_screen_size(dpy, &w, &h)
 	c.W, c.H = int(w), int(h)
 	if c.W <= 0 || c.H <= 0 {
+		C.XCloseDisplay(dpy)
 		return nil, errors.New("读取屏幕尺寸失败")
 	}
 	return c, nil

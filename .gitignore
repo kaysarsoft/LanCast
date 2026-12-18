@@ -17,3 +17,9 @@ server.pid
 # Windows 编译产物
 /screen-share-server.exe
 /screen-share-server-*.exe
+
+# 本地打包 / 发布目录
+/dist/
+/stage/
+*.tar.gz
+*.zip

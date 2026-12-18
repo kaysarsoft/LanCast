@@ -4,6 +4,7 @@ package handles
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -16,7 +17,9 @@ import (
 // Index GET / 观看页（电脑/手机/平板浏览器均可直接观看）。
 func Index(c *gin.Context) {
 	cfg := conf.Get()
-	page := bytes.Replace(web.IndexHTML, []byte("__TOKEN__"), []byte(cfg.Token), 1)
+	// 访问码用 JSON 编码后注入脚本变量，避免特殊字符破坏 JS 字符串或造成注入
+	tokenJSON, _ := json.Marshal(cfg.Token)
+	page := bytes.Replace(web.IndexHTML, []byte("__TOKEN__"), tokenJSON, 1)
 	// 把当前共享状态写入页面，暂停/停止时打开观看页即可直接显示对应提示，不去请求视频流
 	page = bytes.Replace(page, []byte("__STATE__"), []byte(hubRef().State()), 1)
 	// 把是否开启声音共享写入页面，避免首次加载时声音按钮闪烁

@@ -1,7 +1,8 @@
 package handles
 
 // 后台共享控制接口：开始共享 / 暂停共享 / 停止共享（路由已挂 AdminAuth 中间件）。
-// 状态保存在运行时：running（运行中）/ paused（已暂停）/ stopped（已停止），重启服务后回到运行中。
+// 状态取值为 running（运行中）/ paused（已暂停）/ stopped（已停止），并持久化到 settings 表，
+// 重启服务后保持上次状态，直到在后台点击「开始共享」。
 
 import (
 	"log"
