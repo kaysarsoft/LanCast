@@ -115,6 +115,12 @@ CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o screen-share-server.exe .
 
 Windows 运行：`screen-share-server.exe --port 5678`（首次启动自动创建 `screen-share.db`，默认账号 `admin` / 默认密码同 Linux 版）；也可双击 `start.bat` 一键启动并打开观看页。
 
+Windows 启停脚本 `screen-share.vbs`（与 `screen-share-server.exe` 放在同一目录）：
+- 双击：未运行时**后台隐藏启动**（不弹黑窗）并打开观看页；正在运行时弹窗询问是否停止。
+- 命令行：`wscript screen-share.vbs start` / `stop` / `status`。
+- 脚本通过 WMI 只查找并结束本目录下的 `screen-share-server.exe`，默认端口 5678（需要改端口时编辑脚本顶部的 `PORT`）。
+- 文件使用 GBK 编码保存，避免 Windows 脚本宿主（WSH）读取中文乱码。
+
 ### 本地 / CI 交叉编译 Linux（X11+CGO，兼容银河麒麟 V10 SP1）
 
 银河麒麟 V10 SP1 为 glibc 2.28，因此 Linux 产物使用 zig cc 以 `glibc 2.28` 为目标交叉编译（自动下载 Debian buster 的 X11 头文件与 libX11，并校验 ELF 的 GLIBC 符号版本不超过 2.28）：

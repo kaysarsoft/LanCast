@@ -100,7 +100,7 @@ jobs:
           $stage = "stage/$name"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item dist/screen-share-server.exe $stage/
-          Copy-Item README.md, start.bat, build.bat $stage/
+          Copy-Item README.md, start.bat, build.bat, screen-share.vbs $stage/
           $hash = (Get-FileHash "$stage/screen-share-server.exe" -Algorithm SHA256).Hash.ToLower()
           "$hash  screen-share-server.exe" | Out-File -Encoding ascii "$stage/screen-share-server.sha256"
           Compress-Archive -Path "$stage/*" -DestinationPath "$name.zip" -Force
