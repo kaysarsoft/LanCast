@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"screenshare/internal/capture"
+	"screenshare/internal/op"
 )
 
 func sharingStateLabel(state string) string {
@@ -34,16 +35,29 @@ func AdminSharing(c *gin.Context) {
 
 func setSharingState(c *gin.Context, state, action string) {
 	h := hubRef()
-	changed := h.SetState(state)
-	if changed {
-		ip := clientIP(c.Request)
-		log.Printf("后台%s: %s", action, ip)
-		addLog(action, "来自 "+ip)
-	}
 	cur := h.State()
+	if cur == state {
+		jsonOK(c, http.StatusOK, gin.H{
+			"ok":            true,
+			"changed":       false,
+			"sharing_state": cur,
+			"state_label":   sharingStateLabel(cur),
+		})
+		return
+	}
+	// 先持久化状态，重启服务后仍保持“已暂停/已停止”，不会被自动恢复为运行中
+	if err := op.SaveSharingState(state); err != nil {
+		jsonErr(c, http.StatusInternalServerError, "保存共享状态失败: "+err.Error())
+		return
+	}
+	h.SetState(state)
+	ip := clientIP(c.Request)
+	log.Printf("后台%s: %s", action, ip)
+	addLog(action, "来自 "+ip)
+	cur = h.State()
 	jsonOK(c, http.StatusOK, gin.H{
 		"ok":            true,
-		"changed":       changed,
+		"changed":       true,
 		"sharing_state": cur,
 		"state_label":   sharingStateLabel(cur),
 	})

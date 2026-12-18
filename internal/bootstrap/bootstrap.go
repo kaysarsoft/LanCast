@@ -55,6 +55,12 @@ func Run(opts conf.CLIOptions) error {
 	}
 
 	hub := capture.NewHub()
+	// 恢复上次持久化的共享状态：停止/暂停后即使重启服务也不会自动继续共享，直到后台点击「开始共享」
+	if st, err := op.LoadSharingState(); err != nil {
+		log.Printf("警告: 读取共享状态失败（按运行中处理）: %v", err)
+	} else if st != capture.StateRunning {
+		hub.SetState(st)
+	}
 	stopCh := make(chan struct{})
 	go captureLoop(cap, hub, stopCh)
 
@@ -131,6 +137,12 @@ func printBanner(cfg conf.Config, dbPath string, srcW, srcH int, hub *capture.Hu
 		fmt.Printf("  投屏来源 : 指定窗口 %s（最小化/关闭时自动回退整屏）\n", cfg.WindowID)
 	} else {
 		fmt.Println("  投屏来源 : 整屏（全屏桌面）")
+	}
+	switch hub.State() {
+	case capture.StatePaused:
+		fmt.Println("  共享状态 : 已暂停（后台点击「开始共享」恢复）")
+	case capture.StateStopped:
+		fmt.Println("  共享状态 : 已停止（后台点击「开始共享」恢复）")
 	}
 	if cfg.Token == "" {
 		fmt.Println("  提示     : 未启用访问码，同一局域网内知道地址即可观看（可在后台开启）")

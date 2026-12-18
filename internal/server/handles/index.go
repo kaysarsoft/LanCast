@@ -15,8 +15,9 @@ import (
 
 // Index GET / 观看页（电脑/手机/平板浏览器均可直接观看）。
 func Index(c *gin.Context) {
-	token := conf.Get().Token
-	page := bytes.Replace(web.IndexHTML, []byte("__TOKEN__"), []byte(token), 1)
+	page := bytes.Replace(web.IndexHTML, []byte("__TOKEN__"), []byte(conf.Get().Token), 1)
+	// 把当前共享状态写入页面，暂停/停止时打开观看页即可直接显示对应提示，不去请求视频流
+	page = bytes.Replace(page, []byte("__STATE__"), []byte(hubRef().State()), 1)
 	c.Header("Cache-Control", "no-store")
 	c.Data(http.StatusOK, "text/html; charset=utf-8", page)
 }

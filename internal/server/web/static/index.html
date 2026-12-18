@@ -74,7 +74,7 @@
   var btnFs = document.getElementById("btn-fs");
 
   var paused = false, actual = false, retryTimer = null, firstFrame = true, hideTimer = null;
-  var polling = false, failCount = 0, serverState = "running";
+  var polling = false, failCount = 0, serverState = "__STATE__";
 
   function q() { return TOKEN ? ("?k=" + encodeURIComponent(TOKEN)) : ""; }
   function api(path) { return path + q(); }
