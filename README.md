@@ -91,10 +91,12 @@ LanCast/
 
 ### 1. 获取安装包
 
-当前版本 **v1.0.0** 由 GitHub Actions 自动编译（`Build` 工作流），产物上传在 **Actions Artifacts**（暂未发布 Release；Artifacts 默认保留 14 天）：
+到 Gitee 或 GitHub 的**版本列表（Releases）**下载对应平台的安装包（当前版本 **v1.0.0**）：
 
-1. 打开 GitHub Actions：<https://github.com/kaysarsoft/LanCast/actions>，进入最新一次成功的 `Build`；
-2. 在页面底部 **Artifacts** 区域按设备下载对应安装包：
+- Gitee 版本列表：<https://gitee.com/kaysarsoft/LanCast/releases>
+- GitHub 版本列表：<https://github.com/kaysarsoft/LanCast/releases>
+
+打开页面后找到最新版本（如 `v1.0.0`），在「附件 / Assets」中按设备下载：
 
 | 设备 | 架构判断 | 安装包 |
 | --- | --- | --- |
