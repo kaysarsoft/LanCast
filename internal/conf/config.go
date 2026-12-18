@@ -50,7 +50,7 @@ func DefaultConfig() Config {
 		Listen:     "0.0.0.0:5678",
 		Display:    disp,
 		FPS:        12,
-		Width:      1440,
+		Width:      1920, // 默认 1080p 输出（不低于源分辨率时保持原尺寸）
 		Quality:    75,
 		Cursor:     true,
 		Audio:      true,

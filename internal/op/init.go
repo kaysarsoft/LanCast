@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
 	"lancast/internal/conf"
@@ -59,6 +60,35 @@ func InitStore(legacyConfigPath string) error {
 			}
 		}
 	}
+	if err := upgradeDefaultWidth(); err != nil {
+		return err
+	}
 	SessionCleanup()
 	return nil
+}
+
+// upgradeDefaultWidth 把旧版默认输出宽度 1440 一次性升级为 1920（1080P）。
+// 通过标记项保证只执行一次，用户之后仍可在后台改回 1440 或其他宽度。
+func upgradeDefaultWidth() error {
+	var rows []model.Setting
+	if err := db.DB.Where("key IN ?", []string{"width", "width_default_1080p"}).Find(&rows).Error; err != nil {
+		return err
+	}
+	values := make(map[string]string, len(rows))
+	for _, r := range rows {
+		values[r.Key] = r.Value
+	}
+	if _, done := values["width_default_1080p"]; done {
+		return nil
+	}
+	width, hasWidth := values["width"]
+	marker := model.Setting{Key: "width_default_1080p", Value: "1"}
+	return db.DB.Transaction(func(tx *gorm.DB) error {
+		if hasWidth && width == "1440" {
+			if err := tx.Model(&model.Setting{}).Where("key = ?", "width").Update("value", "1920").Error; err != nil {
+				return err
+			}
+		}
+		return tx.Create(&marker).Error
+	})
 }
