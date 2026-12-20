@@ -1,11 +1,9 @@
 package capture
 
 import (
-	"bytes"
 	"encoding/binary"
 	"errors"
 	"image"
-	"image/jpeg"
 	"math"
 	"runtime"
 	"sync"
@@ -21,15 +19,14 @@ const (
 	sharpenAmount = 88
 )
 
-// Renderer 负责把一帧 BGRX 原始画面缩放、叠加鼠标指针并编码成 JPEG。
+// Renderer 负责把一帧 BGRX 原始画面缩放、叠加鼠标指针并编码成 JPEG（4:4:4 无色度抽样）。
 // 内部复用输出画布、缩放预计算表与编码缓冲，避免每帧重复分配与除法；
 // 同时缓存「干净基帧」（不含指针的缩放结果），仅指针移动时跳过整帧缩放直接编码；
 // 非线程安全，只在抓屏协程里使用。
 type Renderer struct {
-	dst     *image.RGBA // 缩放/换色后的干净画布（不含指针），同时作为基帧缓存
-	out     *image.RGBA // 需要叠加指针时的输出画布（拷贝自 dst 再贴指针）
-	jbuf    bytes.Buffer
-	jpegOpt jpeg.Options
+	dst  *image.RGBA // 缩放/换色后的干净画布（不含指针），同时作为基帧缓存
+	out  *image.RGBA // 需要叠加指针时的输出画布（拷贝自 dst 再贴指针）
+	j444 jpeg444     // 4:4:4 JPEG 编码器（复用系数缓冲与输出缓冲）
 
 	// baseOK 表示 dst 里的干净基帧仍对应当前源画面（源未变化、尺寸一致）
 	baseOK         bool
@@ -103,14 +100,13 @@ func (r *Renderer) encode(cur *Cursor, outW, outH, quality int) ([]byte, error) 
 	if cur != nil && cur.W > 0 && cur.H > 0 && len(cur.RGBA) >= cur.W*cur.H*4 {
 		pasteCursor(r.out, cur, float64(outW)/float64(r.baseSW), float64(outH)/float64(r.baseSH))
 	}
-	r.jbuf.Reset()
-	r.jpegOpt.Quality = quality
-	if err := jpeg.Encode(&r.jbuf, r.out, &r.jpegOpt); err != nil {
-		return nil, err
+	data := r.j444.Encode(r.out, quality)
+	if data == nil {
+		return nil, errors.New("画面编码失败")
 	}
-	// jpeg 结果会被 Hub 持有到下一帧，必须拷贝出缓冲再返回
-	out := make([]byte, r.jbuf.Len())
-	copy(out, r.jbuf.Bytes())
+	// jpeg 结果会被 Hub 持有到下一帧，必须拷贝出编码器复用的缓冲再返回
+	out := make([]byte, len(data))
+	copy(out, data)
 	return out, nil
 }
 
