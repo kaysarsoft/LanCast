@@ -60,35 +60,47 @@ func InitStore(legacyConfigPath string) error {
 			}
 		}
 	}
-	if err := upgradeDefaultWidth(); err != nil {
+	if err := upgradeDefaults(); err != nil {
 		return err
 	}
 	SessionCleanup()
 	return nil
 }
 
-// upgradeDefaultWidth 把旧版默认输出宽度 1440 一次性升级为 1920（1080P）。
-// 通过标记项保证只执行一次，用户之后仍可在后台改回 1440 或其他宽度。
-func upgradeDefaultWidth() error {
+// upgradeDefaults 一次性升级旧版默认值（通过标记项只执行一次，之后用户仍可手动改回）：
+//   - 输出宽度 1440 -> 1920（1080P）
+//   - JPEG 画质 75 -> 90（旧默认值在 1080p 下画面发糊）
+func upgradeDefaults() error {
 	var rows []model.Setting
-	if err := db.DB.Where("key IN ?", []string{"width", "width_default_1080p"}).Find(&rows).Error; err != nil {
+	keys := []string{"width", "width_default_1080p", "quality", "quality_default_90"}
+	if err := db.DB.Where("key IN ?", keys).Find(&rows).Error; err != nil {
 		return err
 	}
 	values := make(map[string]string, len(rows))
 	for _, r := range rows {
 		values[r.Key] = r.Value
 	}
-	if _, done := values["width_default_1080p"]; done {
-		return nil
-	}
-	width, hasWidth := values["width"]
-	marker := model.Setting{Key: "width_default_1080p", Value: "1"}
 	return db.DB.Transaction(func(tx *gorm.DB) error {
-		if hasWidth && width == "1440" {
-			if err := tx.Model(&model.Setting{}).Where("key = ?", "width").Update("value", "1920").Error; err != nil {
+		if _, done := values["width_default_1080p"]; !done {
+			if v, ok := values["width"]; ok && v == "1440" {
+				if err := tx.Model(&model.Setting{}).Where("key = ?", "width").Update("value", "1920").Error; err != nil {
+					return err
+				}
+			}
+			if err := tx.Create(&model.Setting{Key: "width_default_1080p", Value: "1"}).Error; err != nil {
 				return err
 			}
 		}
-		return tx.Create(&marker).Error
+		if _, done := values["quality_default_90"]; !done {
+			if v, ok := values["quality"]; ok && v == "75" {
+				if err := tx.Model(&model.Setting{}).Where("key = ?", "quality").Update("value", "90").Error; err != nil {
+					return err
+				}
+			}
+			if err := tx.Create(&model.Setting{Key: "quality_default_90", Value: "1"}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }

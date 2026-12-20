@@ -51,7 +51,7 @@ func DefaultConfig() Config {
 		Display:    disp,
 		FPS:        12,
 		Width:      1920, // 默认 1080p 输出（不低于源分辨率时保持原尺寸）
-		Quality:    75,
+		Quality:    90,   // 默认高质量 JPEG，避免 1080p 画面发糊（范围 1-95）
 		Cursor:     true,
 		Audio:      true,
 		Token:      "",

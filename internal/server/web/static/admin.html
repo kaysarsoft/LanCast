@@ -160,7 +160,7 @@
   .ver-chip { font-size: 11px; font-weight: 500; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; }
   .brand .sub { font-size: 12px; color: var(--muted); line-height: 1.4; margin-top: 1px; }
   .top-actions { display: flex; gap: 8px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; max-width: 1120px; margin: 0 auto; padding: 20px 24px 110px; align-items: start; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 16px; max-width: 1120px; margin: 0 auto; padding: 20px 24px 18px; align-items: start; }
 
   .stats { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .stats div {
@@ -205,11 +205,36 @@
   .toast.ok { border-color: rgba(53,208,127,.45); }
   .toast.err { border-color: rgba(239,83,80,.5); }
 
+  /* ---------- 折叠卡片与页脚 ---------- */
+  .card.fold { padding: 0; }
+  .card.fold > summary {
+    list-style: none; cursor: pointer; user-select: none;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 16px 20px; margin: 0;
+  }
+  .card.fold > summary::-webkit-details-marker { display: none; }
+  .card.fold > summary::after {
+    content: "展开"; font-size: 12px; color: var(--muted);
+  }
+  .card.fold[open] > summary::after { content: "收起"; }
+  .card.fold > summary h2 { margin: 0; }
+  .card.fold > .fold-body { padding: 0 20px 18px; }
+  .site-foot {
+    max-width: 1120px; margin: 0 auto; padding: 4px 24px 26px;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 18px;
+    color: var(--muted); font-size: 12px;
+  }
+  .site-foot .foot-links { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
+  .site-foot a { color: #9fb3c8; }
+  .site-foot a:hover { color: #7be3ab; }
+  .site-foot a.dev { color: #7be3ab; font-weight: 600; }
+  .login-foot a { color: #9fb3c8; }
+
   @media (max-width: 680px) {
     .top-inner { padding: 12px 14px; }
     .top-actions { width: 100%; }
     .top-actions .btn { flex: 1; }
-    .grid { padding: 14px 12px 130px; gap: 12px; grid-template-columns: 1fr; }
+    .grid { padding: 14px 12px 16px; gap: 12px; grid-template-columns: 1fr; }
     .card { padding: 16px 15px 14px; border-radius: 14px; }
     .field { flex-direction: column; align-items: stretch; gap: 5px; }
     input[type=text], input[type=password], input[type=number], select { width: 100%; }
@@ -234,13 +259,16 @@
   <form id="login-form" class="card login-card" autocomplete="off">
     <div class="badge"><span></span></div>
     <h1>LanCast 后台管理</h1>
-    <p class="muted">登录后可管理共享状态、访问码、投屏来源与清晰度</p>
+    <p class="muted">登录管理共享、画面与声音</p>
     <label class="field"><span>账号</span><input id="lg-user" type="text" value="admin" autocomplete="username" placeholder="admin"></label>
     <label class="field"><span>密码</span><input id="lg-pass" type="password" autocomplete="current-password" placeholder="请输入密码"></label>
     <button class="btn primary block" id="lg-btn" type="submit">登录</button>
     <div class="msg" id="lg-msg"></div>
     <div class="login-foot">
-      仅限管理员使用。忘记密码：停掉服务后删除 <code>lancast.db</code> 再启动，会恢复默认设置和默认密码。
+      仅限管理员使用。忘记密码：停服务后删除 <code>lancast.db</code> 再启动，即恢复默认。<br>
+      <a href="https://gitee.com/kaysarsoft/LanCast" target="_blank" rel="noopener">Gitee</a> ·
+      <a href="https://github.com/kaysarsoft/LanCast" target="_blank" rel="noopener">GitHub</a> ·
+      <a href="https://kaysar.top" target="_blank" rel="noopener">kaysar.top</a>
     </div>
     <a class="muted small" href="/" target="_blank">← 返回观看页</a>
   </form>
@@ -282,7 +310,6 @@
         <button class="btn danger" id="btn-share-stop" type="button">停止共享</button>
       </div>
       <div class="msg" id="sh-msg"></div>
-      <p class="hint">立即生效，无需重启。暂停共享时画面停止更新，观看端显示“共享已暂停”；停止共享时彻底停止抓屏并断开视频流，观看端显示“共享已停止”。状态会保存到数据库，重启服务后仍保持暂停/停止，点击「开始共享」才会恢复。</p>
     </section>
 
     <section class="card">
@@ -320,12 +347,12 @@
           <option value="800">800 · 很省带宽</option>
         </select>
       </label>
-      <label class="field"><span>JPEG 画质</span><span class="range"><input id="f-quality" type="range" min="30" max="95" step="1"><b id="v-quality">75</b></span></label>
+      <label class="field"><span>JPEG 画质（30–95）</span><span class="range"><input id="f-quality" type="range" min="30" max="95" step="1"><b id="v-quality">90</b></span></label>
       <label class="field"><span>叠加鼠标指针</span><input id="f-cursor" type="checkbox"></label>
-      <label class="field"><span>是否共享本机声音</span>
+      <label class="field"><span>共享本机声音</span>
         <span class="audio-toggle"><span class="audio-state" id="v-audio">已关闭</span><input id="f-audio" type="checkbox"></span>
       </label>
-      <p class="hint">宽度越大越清晰、越耗带宽；「原始分辨率」即当前投屏来源的分辨率（整屏 2160×1440）。保存后下一帧立即生效，无需重启。开启声音共享后本机正在播放的系统声音会随画面一起推流（观看页会出现声音按钮，可静音）；需要系统运行 PulseAudio 并安装带 libmp3lame 的 ffmpeg，暂停/停止共享或无人观看时自动停止采集。</p>
+      <p class="hint">保存后下一帧立即生效；宽度越大越清晰，画质建议 90 左右。声音共享需要 PulseAudio + ffmpeg（含 libmp3lame）。</p>
     </section>
 
     <section class="card">
@@ -342,7 +369,7 @@
           <button class="btn small" id="btn-windows" type="button">刷新列表</button>
         </span>
       </label>
-      <p class="hint">整屏共享 = 整个桌面画面；指定程序窗口 = 只抓取所选程序窗口的内容（窗口被遮挡也能看；窗口最小化或关闭时临时回退整屏）。点「刷新列表」重新扫描当前打开的窗口，保存后下一帧生效。</p>
+      <p class="hint">整屏共享整个桌面；指定窗口只抓取所选程序（被遮挡也能看，最小化时临时回退整屏）。</p>
     </section>
 
     <section class="card">
@@ -351,18 +378,20 @@
       <label class="field"><span>访问码内容</span>
         <span class="codebox"><input id="f-token" type="text" maxlength="32" placeholder="留空自动生成"><button class="btn small" id="btn-gen" type="button">随机</button></span>
       </label>
-      <p class="hint">开启后，Windows 必须用带 <code>?k=访问码</code> 的完整地址打开；关闭后同一局域网内知道地址即可观看。访问码留空保存时会自动生成 6 位随机码。修改立即生效，已打开的观看页需用新地址刷新。</p>
+      <p class="hint">开启后需用带 <code>?k=</code> 的完整地址观看；留空保存自动生成 6 位随机码。</p>
     </section>
 
-    <section class="card">
-      <h2>修改后台密码</h2>
-      <label class="field"><span>当前密码</span><input id="p-old" type="password" autocomplete="current-password"></label>
-      <label class="field"><span>新密码</span><input id="p-new" type="password" autocomplete="new-password" placeholder="6~64 位"></label>
-      <label class="field"><span>确认新密码</span><input id="p-new2" type="password" autocomplete="new-password"></label>
-      <button class="btn" id="btn-pass" type="button">修改密码</button>
-      <div class="msg" id="p-msg"></div>
-      <p class="hint">密码只保存加盐哈希（PBKDF2-SHA256），存在 SQLite 数据库里，不存明文。修改后其它设备的后台登录会话会自动失效。</p>
-    </section>
+    <details class="card fold">
+      <summary><h2>修改后台密码</h2></summary>
+      <div class="fold-body">
+        <label class="field"><span>当前密码</span><input id="p-old" type="password" autocomplete="current-password"></label>
+        <label class="field"><span>新密码</span><input id="p-new" type="password" autocomplete="new-password" placeholder="6~64 位"></label>
+        <label class="field"><span>确认新密码</span><input id="p-new2" type="password" autocomplete="new-password"></label>
+        <button class="btn" id="btn-pass" type="button">修改密码</button>
+        <div class="msg" id="p-msg"></div>
+        <p class="hint">密码仅保存加盐哈希；修改后其它设备需重新登录。</p>
+      </div>
+    </details>
 
     <section class="card wide" id="card-update">
       <div class="card-head">
@@ -377,12 +406,10 @@
       </dl>
       <div class="sharing-actions" style="margin-top:12px">
         <button class="btn" id="btn-upd-check" type="button">立即检查更新</button>
-        <a class="btn" href="https://gitee.com/kaysarsoft/LanCast" target="_blank" rel="noopener">Gitee 仓库 ↗</a>
-        <a class="btn" href="https://github.com/kaysarsoft/LanCast" target="_blank" rel="noopener">GitHub 仓库 ↗</a>
         <a class="btn hidden" id="upd-link" target="_blank" rel="noopener">查看新版本 ↗</a>
       </div>
       <div class="msg" id="upd-msg"></div>
-      <p class="hint">软件启动后会在后台自动检查版本，之后每 6 小时查询一次 Gitee / GitHub 上 LanCast 仓库的最新 Release（没有 Release 时看 Tag）并与当前版本比较；也可点击「立即检查更新」。检查需要访问外网，失败不影响屏幕共享。</p>
+      <p class="hint">每 6 小时自动检查 Gitee / GitHub 最新版本，检查失败不影响共享。</p>
     </section>
 
     <section class="card wide">
@@ -391,9 +418,19 @@
         <span class="muted small">每 10 秒自动刷新</span>
       </div>
       <ul class="logs" id="log-list"><li class="empty">加载中…</li></ul>
-      <p class="hint">后台登录、修改设置、共享控制、修改密码、退出等记录保存在数据库 <code>logs</code> 表（保留最近 300 条）。</p>
+      <p class="hint">保留最近 300 条后台操作记录。</p>
     </section>
   </main>
+
+  <footer class="site-foot">
+    <span>LanCast <span id="foot-ver">v1.0.0</span> · 局域网屏幕共享</span>
+    <nav class="foot-links">
+      <a href="https://gitee.com/kaysarsoft/LanCast" target="_blank" rel="noopener">Gitee 仓库</a>
+      <a href="https://github.com/kaysarsoft/LanCast" target="_blank" rel="noopener">GitHub 仓库</a>
+      <a href="https://gitee.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">版本下载</a>
+      <a class="dev" href="https://kaysar.top" target="_blank" rel="noopener">开发者 kaysar · kaysar.top</a>
+    </nav>
+  </footer>
 
   <footer class="savebar">
     <span class="dirty-tip" id="dirty-tip">有未保存的修改</span>
@@ -670,7 +707,7 @@
       var body = {
         fps: parseInt($("f-fps").value, 10) || 12,
         width: parseInt($("f-width").value, 10) || 0,
-        quality: parseInt($("f-quality").value, 10) || 75,
+        quality: parseInt($("f-quality").value, 10) || 90,
         cursor: !!$("f-cursor").checked,
         audio: !!$("f-audio").checked,
         access_code_enabled: !!$("f-auth").checked,
@@ -763,7 +800,7 @@
       if (!r.ok || !r.body) return;
       var s = r.body;
       updateSharingUI(s.sharing_state || "running");
-      if (s.version) $("ver").textContent = s.version;
+      if (s.version) { $("ver").textContent = s.version; $("foot-ver").textContent = "v" + s.version; }
       $("st-size").textContent = s.width + "×" + s.height;
       $("st-fps").textContent = (s.fps || 0).toFixed(1) + " fps（上限 " + s.target_fps + "）";
       $("st-clients").textContent = s.clients + " 人";
@@ -810,6 +847,7 @@
     var cur = u.current || "";
     if (cur) {
       $("ver").textContent = cur;
+      $("foot-ver").textContent = "v" + cur;
       $("upd-current").textContent = "v" + cur;
     }
     var pill = $("upd-pill"), latest = $("upd-latest"), link = $("upd-link"), msg = $("upd-msg");
