@@ -284,10 +284,39 @@
     display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 18px;
     color: var(--muted); font-size: 12px;
   }
+  .site-foot .foot-right { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
   .site-foot .foot-links { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; }
   .site-foot a { color: #9fb3c8; }
   .site-foot a:hover { color: #7be3ab; }
-  .site-foot a.dev { color: #7be3ab; font-weight: 600; }
+  .dev-card {
+    display: inline-flex; align-items: center; gap: 10px; padding: 6px 12px 6px 8px;
+    border: 1px solid rgba(53,208,127,.22); border-radius: 14px; text-decoration: none;
+    background: linear-gradient(135deg, rgba(53,208,127,.10), rgba(90,176,255,.06) 55%, rgba(255,255,255,.02));
+    box-shadow: 0 1px 0 rgba(255,255,255,.05) inset, 0 8px 22px rgba(0,0,0,.18);
+    transition: border-color .2s, box-shadow .2s, transform .2s, background .2s;
+  }
+  .dev-card:hover {
+    text-decoration: none; border-color: rgba(53,208,127,.5); transform: translateY(-1px);
+    background: linear-gradient(135deg, rgba(53,208,127,.16), rgba(90,176,255,.09) 55%, rgba(255,255,255,.03));
+    box-shadow: 0 1px 0 rgba(255,255,255,.08) inset, 0 12px 28px rgba(0,0,0,.28), 0 0 24px rgba(53,208,127,.12);
+  }
+  .dev-ava {
+    width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center;
+    font: 700 14px/1 ui-monospace, Consolas, monospace; color: #06130d;
+    background: linear-gradient(135deg, #7be3ab, #35d07f 55%, #4aa8ff);
+    box-shadow: 0 0 0 2px rgba(53,208,127,.18), 0 2px 8px rgba(0,0,0,.3);
+  }
+  .dev-info { display: flex; flex-direction: column; line-height: 1.25; gap: 1px; }
+  .dev-role { font-size: 10.5px; color: var(--muted); letter-spacing: 1.5px; }
+  .dev-name { font-size: 13px; font-weight: 700; color: #f2f7fb; letter-spacing: .3px; }
+  .dev-sep { width: 1px; height: 26px; flex: none; background: linear-gradient(180deg, transparent, rgba(255,255,255,.18), transparent); margin: 0 2px; }
+  .dev-site {
+    display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 600;
+    color: #7be3ab; font-family: ui-monospace, Consolas, monospace; letter-spacing: .2px;
+  }
+  .dev-card:hover .dev-site { color: #a5f0c8; }
+  .dev-arrow { font-size: 11px; opacity: .75; transition: transform .2s, opacity .2s; }
+  .dev-card:hover .dev-arrow { transform: translate(1px, -1px); opacity: 1; }
   .login-foot a { color: #9fb3c8; }
 
   @media (max-width: 680px) {
@@ -334,7 +363,7 @@
       仅限管理员使用。忘记密码：停服务后删除 <code>lancast.db</code> 再启动，即恢复默认。<br>
       <a href="https://gitee.com/kaysarsoft/LanCast" target="_blank" rel="noopener">Gitee</a> ·
       <a href="https://github.com/kaysarsoft/LanCast" target="_blank" rel="noopener">GitHub</a> ·
-      <a href="https://kaysar.top" target="_blank" rel="noopener">kaysar.top</a>
+      <a href="https://kaysar.top" target="_blank" rel="noopener">开发者 kaysar · kaysar.top</a>
     </div>
     <a class="muted small" href="/" target="_blank">← 返回观看页</a>
   </form>
@@ -490,12 +519,22 @@
 
   <footer class="site-foot">
     <span>LanCast <span id="foot-ver">v1.0.0</span> · 局域网屏幕共享</span>
-    <nav class="foot-links">
-      <a href="https://gitee.com/kaysarsoft/LanCast" target="_blank" rel="noopener">Gitee 仓库</a>
-      <a href="https://github.com/kaysarsoft/LanCast" target="_blank" rel="noopener">GitHub 仓库</a>
-      <a href="https://gitee.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">版本下载</a>
-      <a class="dev" href="https://kaysar.top" target="_blank" rel="noopener">开发者 kaysar · kaysar.top</a>
-    </nav>
+    <div class="foot-right">
+      <nav class="foot-links">
+        <a href="https://gitee.com/kaysarsoft/LanCast" target="_blank" rel="noopener">Gitee 仓库</a>
+        <a href="https://github.com/kaysarsoft/LanCast" target="_blank" rel="noopener">GitHub 仓库</a>
+        <a href="https://gitee.com/kaysarsoft/LanCast/releases" target="_blank" rel="noopener">版本下载</a>
+      </nav>
+      <a class="dev-card" href="https://kaysar.top" target="_blank" rel="noopener" title="开发者 kaysar · kaysar.top">
+        <span class="dev-ava" aria-hidden="true">K</span>
+        <span class="dev-info">
+          <span class="dev-role">开发者</span>
+          <span class="dev-name">kaysar</span>
+        </span>
+        <span class="dev-sep" aria-hidden="true"></span>
+        <span class="dev-site">kaysar.top <span class="dev-arrow" aria-hidden="true">↗</span></span>
+      </a>
+    </div>
   </footer>
 
   <footer class="savebar">
