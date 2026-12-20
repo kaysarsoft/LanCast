@@ -16,6 +16,9 @@ const (
 	parallelMinPixels = 120000
 	// maxRenderWorkers 是渲染并行的最大协程数（JPEG 编码本身仍单线程）。
 	maxRenderWorkers = 4
+	// sharpenAmount 是编码前锐化强度（8 位定点小数，0.34 左右）：
+	// 补偿 JPEG 压缩带来的边缘发虚，让 1080P 文字与细线更清晰。
+	sharpenAmount = 88
 )
 
 // Renderer 负责把一帧 BGRX 原始画面缩放、叠加鼠标指针并编码成 JPEG。
@@ -90,21 +93,19 @@ func (r *Renderer) RenderCursor(cur *Cursor, outW, outH, quality int) ([]byte, e
 	return r.encode(cur, outW, outH, quality)
 }
 
-// encode 按需把干净基帧与指针合成到输出画布（无指针时直接编码基帧），再编码为 JPEG。
+// encode 把干净基帧锐化后与指针合成到输出画布，再编码为 JPEG。
 func (r *Renderer) encode(cur *Cursor, outW, outH, quality int) ([]byte, error) {
-	img := r.dst
+	if r.out == nil || r.out.Rect.Dx() != outW || r.out.Rect.Dy() != outH {
+		r.out = image.NewRGBA(image.Rect(0, 0, outW, outH))
+	}
+	// 基帧 -> 输出画布：同时完成锐化，避免 JPEG 压缩后文字发虚
+	sharpenRGBA(r.dst, r.out)
 	if cur != nil && cur.W > 0 && cur.H > 0 && len(cur.RGBA) >= cur.W*cur.H*4 {
-		if r.out == nil || r.out.Rect.Dx() != outW || r.out.Rect.Dy() != outH {
-			r.out = image.NewRGBA(image.Rect(0, 0, outW, outH))
-		}
-		// 同尺寸 RGBA 画布布局一致，整块复制（基帧 + 指针 → 输出画布）
-		copy(r.out.Pix, r.dst.Pix)
 		pasteCursor(r.out, cur, float64(outW)/float64(r.baseSW), float64(outH)/float64(r.baseSH))
-		img = r.out
 	}
 	r.jbuf.Reset()
 	r.jpegOpt.Quality = quality
-	if err := jpeg.Encode(&r.jbuf, img, &r.jpegOpt); err != nil {
+	if err := jpeg.Encode(&r.jbuf, r.out, &r.jpegOpt); err != nil {
 		return nil, err
 	}
 	// jpeg 结果会被 Hub 持有到下一帧，必须拷贝出缓冲再返回
@@ -253,6 +254,55 @@ func (r *Renderer) scaleBilinear(src []byte, bpl, sw, sh, outW, outH int) {
 				rr := (uint32(rowA[i0+2])*a00 + uint32(rowA[i1+2])*a01 + uint32(rowB[i0+2])*a10 + uint32(rowB[i1+2])*a11 + 32768) >> 16
 				d := drow[dx*4 : dx*4+4 : dx*4+4]
 				d[0], d[1], d[2], d[3] = byte(rr), byte(g), byte(b), 0xFF
+			}
+		}
+	})
+}
+
+// sharpenRGBA 对 src 做轻度拉普拉斯锐化写到 dst（保持基帧不变，便于指针移动时复用）。
+// 逐通道用十字邻域计算：out = center + (4*center - 左 - 右 - 上 - 下) * sharpenAmount / 256，
+// 平坦区域差值接近 0 不受影响，仅增强文字/线条边缘；大画面按行并行。
+func sharpenRGBA(src, dst *image.RGBA) {
+	w, h := src.Rect.Dx(), src.Rect.Dy()
+	parallelRows(h, w*h, func(y0, y1 int) {
+		for y := y0; y < y1; y++ {
+			yUp := y - 1
+			if yUp < 0 {
+				yUp = 0
+			}
+			yDn := y + 1
+			if yDn >= h {
+				yDn = h - 1
+			}
+			row := y * src.Stride
+			rowU := yUp * src.Stride
+			rowD := yDn * src.Stride
+			drow := y * dst.Stride
+			for x := 0; x < w; x++ {
+				xL := x - 1
+				if xL < 0 {
+					xL = 0
+				}
+				xR := x + 1
+				if xR >= w {
+					xR = w - 1
+				}
+				o := row + x*4
+				ol, or := row+xL*4, row+xR*4
+				ou, od := rowU+x*4, rowD+x*4
+				do := drow + x*4
+				for c := 0; c < 3; c++ {
+					cc := int32(src.Pix[o+c])
+					lap := 4*cc - int32(src.Pix[ol+c]) - int32(src.Pix[or+c]) - int32(src.Pix[ou+c]) - int32(src.Pix[od+c])
+					v := cc + (lap*sharpenAmount)>>8
+					if v < 0 {
+						v = 0
+					} else if v > 255 {
+						v = 255
+					}
+					dst.Pix[do+c] = uint8(v)
+				}
+				dst.Pix[do+3] = 0xFF
 			}
 		}
 	})

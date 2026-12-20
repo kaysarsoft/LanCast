@@ -69,10 +69,10 @@ func InitStore(legacyConfigPath string) error {
 
 // upgradeDefaults 一次性升级旧版默认值（通过标记项只执行一次，之后用户仍可手动改回）：
 //   - 输出宽度 1440 -> 1920（1080P）
-//   - JPEG 画质 75 -> 90（旧默认值在 1080p 下画面发糊）
+//   - JPEG 画质 75/90 -> 95（旧默认值在 1080p 下画面发糊）
 func upgradeDefaults() error {
 	var rows []model.Setting
-	keys := []string{"width", "width_default_1080p", "quality", "quality_default_90"}
+	keys := []string{"width", "width_default_1080p", "quality", "quality_default_95"}
 	if err := db.DB.Where("key IN ?", keys).Find(&rows).Error; err != nil {
 		return err
 	}
@@ -91,13 +91,13 @@ func upgradeDefaults() error {
 				return err
 			}
 		}
-		if _, done := values["quality_default_90"]; !done {
-			if v, ok := values["quality"]; ok && v == "75" {
-				if err := tx.Model(&model.Setting{}).Where("key = ?", "quality").Update("value", "90").Error; err != nil {
+		if _, done := values["quality_default_95"]; !done {
+			if v, ok := values["quality"]; ok && (v == "75" || v == "90") {
+				if err := tx.Model(&model.Setting{}).Where("key = ?", "quality").Update("value", "95").Error; err != nil {
 					return err
 				}
 			}
-			if err := tx.Create(&model.Setting{Key: "quality_default_90", Value: "1"}).Error; err != nil {
+			if err := tx.Create(&model.Setting{Key: "quality_default_95", Value: "1"}).Error; err != nil {
 				return err
 			}
 		}

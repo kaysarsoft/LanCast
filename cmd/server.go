@@ -32,7 +32,7 @@ func init() {
 	f.StringVar(&flagDisplay, "display", "", "X 显示名，如 :0（本次运行生效，默认取数据库或 $DISPLAY）")
 	f.IntVar(&flagFPS, "fps", 0, "目标帧率上限 1-60（本次运行生效）")
 	f.IntVar(&flagWidth, "width", -1, "输出画面宽度，0 = 原始分辨率（本次运行生效）")
-	f.IntVar(&flagQuality, "quality", 0, "JPEG 质量 1-95（本次运行生效）")
+	f.IntVar(&flagQuality, "quality", 0, "JPEG 质量 1-100（本次运行生效）")
 	f.BoolVar(&flagCursor, "cursor", true, "是否叠加鼠标指针（--cursor=false 关闭）")
 	f.BoolVar(&flagNoAuth, "no-auth", false, "本次启动关闭访问码")
 	f.StringVar(&flagToken, "token", "", "本次启动设置访问码")

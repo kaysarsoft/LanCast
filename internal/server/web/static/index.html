@@ -54,7 +54,7 @@
   <span class="sep"></span>
   <button id="btn-pause" title="暂停 / 继续 (空格)">暂停</button>
   <button id="btn-audio" title="开启 / 关闭声音 (A)">声音</button>
-  <button id="btn-fit" title="适应窗口 / 原始大小 (M)">适应</button>
+  <button id="btn-fit" title="适应窗口 / 1:1 原始像素最清晰 (M)">1:1 原始</button>
   <button id="btn-fs" title="全屏 (F)">全屏</button>
 </div>
 
@@ -259,8 +259,9 @@
   function toggleFit() {
     actual = !actual;
     document.body.classList.toggle("actual", actual);
-    btnFit.textContent = actual ? "1:1" : "适应";
+    btnFit.textContent = actual ? "适应窗口" : "1:1 原始";
     btnFit.classList.toggle("on", actual);
+    btnFit.title = actual ? "当前 1:1 原始像素，点击适应窗口 (M)" : "当前适应窗口，点击按 1:1 原始像素显示最清晰 (M)";
   }
 
   function toggleFullscreen() {

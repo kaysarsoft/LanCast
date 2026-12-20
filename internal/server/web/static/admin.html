@@ -347,12 +347,12 @@
           <option value="800">800 · 很省带宽</option>
         </select>
       </label>
-      <label class="field"><span>JPEG 画质（30–95）</span><span class="range"><input id="f-quality" type="range" min="30" max="95" step="1"><b id="v-quality">90</b></span></label>
+      <label class="field"><span>JPEG 画质（30–100）</span><span class="range"><input id="f-quality" type="range" min="30" max="100" step="1"><b id="v-quality">95</b></span></label>
       <label class="field"><span>叠加鼠标指针</span><input id="f-cursor" type="checkbox"></label>
       <label class="field"><span>共享本机声音</span>
         <span class="audio-toggle"><span class="audio-state" id="v-audio">已关闭</span><input id="f-audio" type="checkbox"></span>
       </label>
-      <p class="hint">保存后下一帧立即生效；宽度越大越清晰，画质建议 90 左右。声音共享需要 PulseAudio + ffmpeg（含 libmp3lame）。</p>
+      <p class="hint">保存后下一帧立即生效；默认 1920 宽 + 画质 95 + 边缘锐化，清晰度已接近原生。声音共享需要 PulseAudio + ffmpeg（含 libmp3lame）。</p>
     </section>
 
     <section class="card">
@@ -707,7 +707,7 @@
       var body = {
         fps: parseInt($("f-fps").value, 10) || 12,
         width: parseInt($("f-width").value, 10) || 0,
-        quality: parseInt($("f-quality").value, 10) || 90,
+        quality: parseInt($("f-quality").value, 10) || 95,
         cursor: !!$("f-cursor").checked,
         audio: !!$("f-audio").checked,
         access_code_enabled: !!$("f-auth").checked,

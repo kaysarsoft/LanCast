@@ -240,6 +240,42 @@ func TestRenderCursorReusesBase(t *testing.T) {
 	}
 }
 
+// TestSharpenRGBA 验证锐化：平坦区域保持不变，边缘对比度提升，输出 alpha 恒为 255。
+func TestSharpenRGBA(t *testing.T) {
+	const w, h = 16, 8
+	src := image.NewRGBA(image.Rect(0, 0, w, h))
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			v := byte(100)
+			if x >= w/2 {
+				v = 150 // 竖直边缘
+			}
+			o := y*src.Stride + x*4
+			src.Pix[o], src.Pix[o+1], src.Pix[o+2], src.Pix[o+3] = v, v, v, 255
+		}
+	}
+	sharpenRGBA(src, dst)
+	// 远离边缘的平坦区域不变
+	for _, p := range [][2]int{{2, 2}, {3, 5}, {w - 3, 2}, {w - 2, 5}} {
+		o := p[1]*dst.Stride + p[0]*4
+		if dst.Pix[o] != src.Pix[o] {
+			t.Fatalf("平坦像素 (%d,%d) 被改动: %d -> %d", p[0], p[1], src.Pix[o], dst.Pix[o])
+		}
+	}
+	// 边缘两侧应被增强（暗侧更暗、亮侧更亮）
+	left := 2*dst.Stride + (w/2-1)*4
+	right := 2*dst.Stride + (w/2)*4
+	if !(dst.Pix[left] < 100 && dst.Pix[right] > 150) {
+		t.Fatalf("边缘锐化不足: 左 %d（期望 <100），右 %d（期望 >150）", dst.Pix[left], dst.Pix[right])
+	}
+	for i := 3; i < len(dst.Pix); i += 4 {
+		if dst.Pix[i] != 0xFF {
+			t.Fatalf("输出 alpha 异常 at %d: %d", i, dst.Pix[i])
+		}
+	}
+}
+
 func BenchmarkCopySwap1080p(b *testing.B) {
 	sw, sh := 1920, 1080
 	src := makeTestFrame(sw, sh)

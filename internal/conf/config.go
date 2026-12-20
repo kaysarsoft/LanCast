@@ -25,7 +25,7 @@ type Config struct {
 	Display string `json:"display"` // X 显示名，如 :0
 	FPS     int    `json:"fps"`     // 目标帧率上限 1-30
 	Width   int    `json:"width"`   // 输出画面宽度，0 = 原始分辨率
-	Quality int    `json:"quality"` // JPEG 质量 1-95
+	Quality int    `json:"quality"` // JPEG 质量 1-100
 	Cursor  bool   `json:"cursor"`  // 是否叠加鼠标指针
 	Audio   bool   `json:"audio"`   // 是否共享本机系统声音
 	Token   string `json:"token"`   // 访问码，空字符串 = 不需要访问码
@@ -51,7 +51,7 @@ func DefaultConfig() Config {
 		Display:    disp,
 		FPS:        12,
 		Width:      1920, // 默认 1080p 输出（不低于源分辨率时保持原尺寸）
-		Quality:    90,   // 默认高质量 JPEG，避免 1080p 画面发糊（范围 1-95）
+		Quality:    95,   // 默认接近无损的 JPEG 画质，避免 1080p 画面发糊（范围 1-100）
 		Cursor:     true,
 		Audio:      true,
 		Token:      "",
@@ -80,8 +80,8 @@ func (c *Config) Normalize() {
 	if c.Quality < 1 {
 		c.Quality = 1
 	}
-	if c.Quality > 95 {
-		c.Quality = 95
+	if c.Quality > 100 {
+		c.Quality = 100
 	}
 	c.Token = strings.TrimSpace(c.Token)
 	if len(c.Token) > 32 {
