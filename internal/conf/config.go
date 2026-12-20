@@ -23,7 +23,7 @@ import (
 type Config struct {
 	Listen  string `json:"listen"`  // 监听地址，如 0.0.0.0:5678
 	Display string `json:"display"` // X 显示名，如 :0
-	FPS     int    `json:"fps"`     // 目标帧率上限 1-30
+	FPS     int    `json:"fps"`     // 目标帧率上限 1-60
 	Width   int    `json:"width"`   // 输出画面宽度，0 = 原始分辨率
 	Quality int    `json:"quality"` // JPEG 质量 1-100
 	Cursor  bool   `json:"cursor"`  // 是否叠加鼠标指针
@@ -49,7 +49,7 @@ func DefaultConfig() Config {
 	return Config{
 		Listen:     "0.0.0.0:5678",
 		Display:    disp,
-		FPS:        12,
+		FPS:        20,   // 默认 20fps（抓屏与编码并行后 1080P 可轻松达到，交互延迟更低）
 		Width:      1920, // 默认 1080p 输出（不低于源分辨率时保持原尺寸）
 		Quality:    95,   // 默认接近无损的 JPEG 画质，避免 1080p 画面发糊（范围 1-100）
 		Cursor:     true,

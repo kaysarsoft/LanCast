@@ -12,8 +12,9 @@ import (
 const (
 	// parallelMinPixels 是启用按行并行的最小像素数（约 400x300），小画面不拆分。
 	parallelMinPixels = 120000
-	// maxRenderWorkers 是渲染并行的最大协程数（JPEG 编码本身仍单线程）。
-	maxRenderWorkers = 4
+	// maxRenderWorkers 是渲染并行的最大协程数（不超过 CPU 逻辑核数）：
+	// 4 核 8 线程 CPU 上取 8，大画面缩放/锐化/编码更快；小画面不拆分。
+	maxRenderWorkers = 8
 	// sharpenAmount 是编码前锐化强度（8 位定点小数，0.34 左右）：
 	// 补偿 JPEG 压缩带来的边缘发虚，让 1080P 文字与细线更清晰。
 	sharpenAmount = 88

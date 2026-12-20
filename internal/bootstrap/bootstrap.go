@@ -24,6 +24,7 @@ import (
 	"lancast/internal/db"
 	"lancast/internal/op"
 	"lancast/internal/server"
+	"lancast/internal/server/handles"
 	"lancast/internal/update"
 	"lancast/pkg/utils"
 )
@@ -76,6 +77,7 @@ func Run(opts conf.CLIOptions) error {
 	httpSrv := &http.Server{
 		Addr:              cfg.Listen,
 		Handler:           router,
+		ConnContext:       handles.ConnContext,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		IdleTimeout:       120 * time.Second,

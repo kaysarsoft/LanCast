@@ -70,9 +70,10 @@ func InitStore(legacyConfigPath string) error {
 // upgradeDefaults 一次性升级旧版默认值（通过标记项只执行一次，之后用户仍可手动改回）：
 //   - 输出宽度 1440 -> 1920（1080P）
 //   - JPEG 画质 75/90 -> 95（旧默认值在 1080p 下画面发糊）
+//   - 帧率上限 12 -> 20（抓屏与编码并行后提高默认帧率，降低交互延迟）
 func upgradeDefaults() error {
 	var rows []model.Setting
-	keys := []string{"width", "width_default_1080p", "quality", "quality_default_95"}
+	keys := []string{"width", "width_default_1080p", "quality", "quality_default_95", "fps", "fps_default_20"}
 	if err := db.DB.Where("key IN ?", keys).Find(&rows).Error; err != nil {
 		return err
 	}
@@ -98,6 +99,16 @@ func upgradeDefaults() error {
 				}
 			}
 			if err := tx.Create(&model.Setting{Key: "quality_default_95", Value: "1"}).Error; err != nil {
+				return err
+			}
+		}
+		if _, done := values["fps_default_20"]; !done {
+			if v, ok := values["fps"]; ok && v == "12" {
+				if err := tx.Model(&model.Setting{}).Where("key = ?", "fps").Update("value", "20").Error; err != nil {
+					return err
+				}
+			}
+			if err := tx.Create(&model.Setting{Key: "fps_default_20", Value: "1"}).Error; err != nil {
 				return err
 			}
 		}

@@ -5,7 +5,9 @@ package handles
 // 共享暂停时保持连接但不发送画面；共享停止时拒绝新连接并断开已有连接。
 
 import (
+	"context"
 	"log"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -14,6 +16,14 @@ import (
 
 	"lancast/internal/capture"
 )
+
+type connCtxKey struct{}
+
+// ConnContext 把底层网络连接存入请求上下文（由 http.Server.ConnContext 调用），
+// 供实时流处理器针对观看连接调整 TCP 发送缓冲。
+func ConnContext(ctx context.Context, c net.Conn) context.Context {
+	return context.WithValue(ctx, connCtxKey{}, c)
+}
 
 const (
 	// MJPEG 单帧头与保活间隔
@@ -29,6 +39,14 @@ const (
 
 // Stream 输出 multipart/x-mixed-replace 的 MJPEG 流。
 func Stream(c *gin.Context) {
+	// 实时流连接调优：禁用 Nagle，并限制内核发送缓冲（约 256KB，不足一帧）。
+	// 链路较慢时当前帧写完后直接取 Hub 里的最新帧，避免多帧积压在系统发送队列里导致延迟越拖越大。
+	if conn, ok := c.Request.Context().Value(connCtxKey{}).(net.Conn); ok {
+		if tc, ok := conn.(*net.TCPConn); ok {
+			_ = tc.SetNoDelay(true)
+			_ = tc.SetWriteBuffer(256 << 10)
+		}
+	}
 	h := hubRef()
 	if h.State() == capture.StateStopped {
 		c.Header("Cache-Control", "no-store")
