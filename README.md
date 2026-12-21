@@ -9,7 +9,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Source--Available-f5b83d?style=flat-square" alt="license"></a>
   <a href="https://github.com/kaysarsoft/LanCast/actions/workflows/go.yml"><img src="https://img.shields.io/badge/build-passing-35d07f?style=flat-square" alt="build"></a>
-  <a href="https://gitee.com/kaysarsoft/LanCast/releases"><img src="https://img.shields.io/badge/release-v1.0.0-5ab0ff?style=flat-square" alt="release"></a>
+  <a href="https://gitee.com/kaysarsoft/LanCast/releases"><img src="https://img.shields.io/github/v/tag/kaysarsoft/LanCast?style=flat-square&label=release&color=5ab0ff&sort=semver" alt="release"></a>
   <a href="#下载安装"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Web-7c8cf8?style=flat-square" alt="platform"></a>
   <a href="#使用说明"><img src="https://img.shields.io/badge/access-browser%20direct-e05d44?style=flat-square" alt="access"></a>
 </p>
