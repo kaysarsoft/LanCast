@@ -3,7 +3,7 @@
 #
 # LanCast Manager Script
 #
-# Version: 1.0.0
+# Version: 1.2.0
 # Last Updated: 2026-12-19
 #
 # Description:
