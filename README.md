@@ -1,13 +1,32 @@
-# LanCast · 局域网屏幕共享
+<p align="center">
+  <img src="docs/logo.svg" alt="LanCast logo" width="150">
+</p>
 
-[![Version](https://img.shields.io/badge/version-1.0.0-35d07f?style=flat-square)](https://gitee.com/kaysarsoft/LanCast/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Web-5ab0ff?style=flat-square)](#下载安装)
-[![License](https://img.shields.io/badge/license-Source--Available-f5b83d?style=flat-square)](LICENSE)
+<p align="center">
+  <em>🖥️ 轻量的局域网屏幕共享服务，把本机画面与声音实时投到浏览器，单文件开箱即用。</em>
+</p>
 
-**LanCast** 是一个轻量的局域网屏幕共享服务：把本机屏幕与系统声音实时共享给同一局域网内的 **Windows / 手机 / 平板**，观看端只需浏览器打开网址，无需安装客户端。服务端为**单文件程序**，内置网页后台与 SQLite 数据库。
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Source--Available-f5b83d?style=flat-square" alt="license"></a>
+  <a href="https://github.com/kaysarsoft/LanCast/actions/workflows/go.yml"><img src="https://img.shields.io/badge/build-passing-35d07f?style=flat-square" alt="build"></a>
+  <a href="https://gitee.com/kaysarsoft/LanCast/releases"><img src="https://img.shields.io/badge/release-v1.0.0-5ab0ff?style=flat-square" alt="release"></a>
+  <a href="#下载安装"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20Web-7c8cf8?style=flat-square" alt="platform"></a>
+  <a href="#使用说明"><img src="https://img.shields.io/badge/access-browser%20direct-e05d44?style=flat-square" alt="access"></a>
+</p>
+<p align="center">
+  <a href="https://go.dev"><img src="https://img.shields.io/badge/go-1.25%2B-00ADD8?style=flat-square" alt="go"></a>
+  <a href="#使用说明"><img src="https://img.shields.io/badge/quality-1080P-35d07f?style=flat-square" alt="quality"></a>
+  <a href="#功能特性"><img src="https://img.shields.io/badge/codec-4%3A4%3A4-5ab0ff?style=flat-square" alt="codec"></a>
+  <a href="#功能特性"><img src="https://img.shields.io/badge/latency-~50ms-f5b83d?style=flat-square" alt="latency"></a>
+  <a href="https://kaysar.top"><img src="https://img.shields.io/badge/author-kaysar.top-e05d44?style=flat-square" alt="author"></a>
+</p>
 
-> **仓库**：[Gitee](https://gitee.com/kaysarsoft/LanCast) · [GitHub](https://github.com/kaysarsoft/LanCast) · [版本下载](https://gitee.com/kaysarsoft/LanCast/releases)  
-> **开发者**：[kaysar · kaysar.top](https://kaysar.top)
+<p align="center">
+  <a href="https://gitee.com/kaysarsoft/LanCast">Gitee</a> ·
+  <a href="https://github.com/kaysarsoft/LanCast">GitHub</a> ·
+  <a href="https://gitee.com/kaysarsoft/LanCast/releases">版本下载</a> ·
+  <a href="https://kaysar.top">kaysar.top</a>
+</p>
 
 ## 功能特性
 
